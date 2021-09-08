@@ -155,6 +155,9 @@ void pcie_cap_slot_unplug_cb(const HotplugHandler *hotplug_dev, DeviceState *dev
 void pcie_cap_slot_unplug_request_cb(const HotplugHandler *hotplug_dev,
                                      DeviceState *dev, Error **errp);
 
+int pcie_endpoint_cap_common_init(PCIDevice *dev, uint8_t offset,
+                                  uint8_t cap_size, uint8_t type);
+
 void pcie_pasid_common_init(PCIDevice *dev, uint16_t offset,
                             uint8_t pasid_width, bool exec_perm, bool priv_mod);
 void pcie_pasid_init(PCIDevice *dev, uint16_t offset, uint8_t pasid_width,
