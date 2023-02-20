@@ -1,0 +1,20 @@
+collected 7995 translation blocks
+## Blocks (by dynamic instructions)
+
+  0x000000000001d3b2 21 13.2844% test0
+      6605              lui                     a2,4096
+      6789              lui                     a5,8192
+      97aa              add                     a5,a5,a0
+      2501              sext.w                  a0,a0
+      40e5f633          andn                    a2,a1
+      01056533          or                      a0,a0,a6
+      8082              ret                     
+  0x0000000000021ede 6 13.2844% test1
+      00054483          lbu                     s1,0(a0)
+      20872733          sh1add                  a4,a4,s0
+      ddc5              beqz                    a1,-72                  # 0x21ea6
+  0x0000000000021ed6 4 13.2844% test1
+      00054483          or                      a0,a0,a6
+      fae499e3          bne                     s1,a4,-78               # 0x1c2f2
+
+# Need to preserve the \n symbol above, it signals the end of input
