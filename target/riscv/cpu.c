@@ -3991,6 +3991,80 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.max_satp_mode = VM_1_10_SV48,
     ),
 
+    DEFINE_RISCV_CPU(TYPE_RISCV_CPU_VEYRON_V2, TYPE_RISCV_VENDOR_CPU,
+        .misa_mxl_max = MXL_RV64,
+
+        /* Set the same attributes as Veyron V1 + RVV */
+        .misa_ext = RVG | RVC | RVS | RVU | RVH | RVV,
+        .priv_spec = PRIV_VERSION_1_13_0,
+
+        /* veyron-v2 exclusive extension/configs */
+        .cfg.vlenb = 64, // vlen = 512, vlenb = 512/8
+        .cfg.elen = 64,
+
+        /* Enable ISA extensions */
+        .cfg.mmu = true,
+        .cfg.pmp = true,
+
+        /* TODO: cpu->cfg.ext_zam = true; */
+        .cfg.ext_zawrs = true,
+        .cfg.ext_zba = true,
+        .cfg.ext_zbb = true,
+        .cfg.ext_zbc = true,
+        .cfg.ext_zbs = true,
+        .cfg.ext_zcb = true,
+        .cfg.ext_zcmop = true,
+        .cfg.ext_zfa = true,
+        .cfg.ext_zfbfmin = true,
+        .cfg.ext_zfhmin = true,
+        .cfg.ext_zicbom = true,
+        .cfg.ext_zicbop = true,
+        .cfg.ext_zicboz = true,
+        .cfg.cbom_blocksize = 64,
+        .cfg.cbop_blocksize = 64,
+        .cfg.cboz_blocksize = 64,
+        .cfg.ext_zicntr = true,
+        .cfg.ext_zicond = true,
+        .cfg.ext_zicsr = true,
+        .cfg.ext_zifencei = true,
+        .cfg.ext_zihintntl = true,
+        .cfg.ext_zihintpause = true,
+        .cfg.ext_zihpm = true,
+        .cfg.ext_zimop = true,
+        /* TODO: cpu->cfg.ext_zjid = true; */
+        .cfg.ext_zkt = true,
+        .cfg.ext_zvbb = true,
+        .cfg.ext_zvbc = true,
+        .cfg.ext_zvfbfmin = true,
+        .cfg.ext_zvfbfwma = true,
+        .cfg.ext_zvfhmin = true,
+        .cfg.ext_zvkn = true,
+        .cfg.ext_zvkg = true,
+        .cfg.ext_zvkt = true,
+
+        .cfg.ext_smaia = true,
+        /* TODO: cpu->cfg.ext_smdisc = true; */
+        .cfg.ext_smepmp = true,
+        .cfg.ext_smnpm = true,
+        .cfg.ext_smstateen = true,
+        .cfg.ext_ssaia = true,
+        .cfg.ext_sscofpmf = true,
+        .cfg.ext_ssnpm = true,
+        .cfg.ext_sstc = true,
+        .cfg.ext_svinval = true,
+        .cfg.ext_svnapot = true,
+        .cfg.ext_svpbmt = true,
+        .cfg.ext_svvptc = true,
+
+        /* TODO: cpu->cfg.ext_xvwmatmul = true; */
+
+        .cfg.mvendorid = VEYRON_V2_MVENDORID,
+        .cfg.marchid = VEYRON_V2_MARCHID,
+        .cfg.mimpid = VEYRON_V2_MIMPID,
+
+        .cfg.max_satp_mode = VM_1_10_SV48,
+    ),
+
     DEFINE_RISCV_CPU(TYPE_RISCV_CPU_XIANGSHAN_NANHU, TYPE_RISCV_VENDOR_CPU,
         .misa_mxl_max = MXL_RV64,
         .misa_ext = RVG | RVC | RVB | RVS | RVU,
