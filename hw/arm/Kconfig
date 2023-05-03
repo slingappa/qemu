@@ -568,6 +568,8 @@ config ASPEED_SOC
     select PCI_EXPRESS_ASPEED
     select USB_EHCI_SYSBUS
     select SDHCI
+    select REMOTE_I2C
+    select VMS_BMC    
 
 config MPS2
     bool

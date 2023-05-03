@@ -1,0 +1,176 @@
+/*
+ *  Remote I2C slave Emulation
+ *
+ * Copyright (c) 2024 Ventana Micro Systems, Inc.
+ *
+ * Author: Subrahmanya Lingappa <slingappa@ventanamicro.com>
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 or
+ * (at your option) any later version.
+ */
+
+#include "qemu/osdep.h"
+#include "qemu/main-loop.h"
+#include "hw/i2c/i2c.h"
+#include "qemu/log.h"
+#include "hw/core/qdev-properties.h"
+#include "trace.h"
+
+#define DEBUG 1
+#define TYPE_REMOTE_I2C "remote-i2c"
+OBJECT_DECLARE_SIMPLE_TYPE(RemoteI2CState, REMOTE_I2C);
+
+int send_msg_on_socket(const char *sock, void *msg);
+void init_bmc_queues(void *p);
+void remote_i2c_resp_cb(void *opaque, int dlen, char *data);
+
+struct RemoteI2CState {
+    I2CSlave parent_obj;
+    I2CBus *bus;
+    QEMUBH *bh;
+    int rx_len;
+    int rx_pos;
+    uint8_t rx_buf[512];
+    char *tsocket;
+    int node_id;
+};
+
+enum op_s {
+    OP_RD = 1,
+    OP_WR = 2,
+};
+
+int curr_op;
+
+void remote_i2c_resp_cb(void *opaque, int dlen, char *data)
+{
+    RemoteI2CState *s = opaque;
+    I2CSlave *i2c = I2C_SLAVE(s);
+
+    trace_remote_i2c_resp(i2c->address, dlen);
+
+    memcpy((char *)s->rx_buf + 64, data, dlen);
+}
+char zeroes[64];
+
+static void remote_i2c_bh(void *opaque)
+{
+    RemoteI2CState *s = opaque;
+    I2CSlave *i2c = I2C_SLAVE(s);
+
+
+    trace_remote_i2c_bh(i2c->address, s->rx_pos);
+
+    memcpy((char *)s->rx_buf + 64, &zeroes, sizeof(zeroes));
+    send_msg_on_socket(s->tsocket, (char *)s->rx_buf);
+    memcpy((char *)s->rx_buf, &zeroes, sizeof(zeroes));
+}
+
+static void remote_i2c_realize(DeviceState *dev, Error **errp)
+{
+    RemoteI2CState *s = REMOTE_I2C(dev);
+
+    s->bus = I2C_BUS(qdev_get_parent_bus(dev));
+    s->bh = qemu_bh_new(remote_i2c_bh, s);
+    s->rx_len = 0;
+    s->rx_pos = 0;
+    memset(s->rx_buf, 0, sizeof(s->rx_buf));
+
+    init_bmc_queues(s);
+}
+
+static int remote_i2c_event(I2CSlave *i2c, enum i2c_event event)
+{
+    RemoteI2CState *s = REMOTE_I2C(i2c);
+
+    trace_remote_i2c_event(event);
+
+    switch (event) {
+
+    case I2C_START_RECV:
+        curr_op = OP_RD;
+        break;
+
+    case I2C_START_SEND:
+        curr_op = OP_WR;
+        trace_remote_i2c_rx_start(i2c->address);
+        s->rx_pos = -1;
+        s->rx_len = 0;
+        break;
+
+    case I2C_START_SEND_ASYNC:
+        break;
+
+    case I2C_FINISH:
+        if (curr_op == OP_WR) {
+            /* process data */
+            qemu_bh_schedule(s->bh);
+        }
+        trace_remote_i2c_rx_end(i2c->address);
+        break;
+
+    case I2C_NACK:
+        break;
+
+    }
+    return 0;
+}
+
+static uint8_t remote_i2c_recv(I2CSlave *i2c)
+{
+    char data;
+    RemoteI2CState *s = REMOTE_I2C(i2c);
+
+    assert(s->rx_pos < sizeof(s->rx_buf));
+    data = s->rx_buf[s->rx_pos++];
+    trace_remote_i2c_tx_data(i2c->address, (s->rx_pos - 1), data);
+
+    return data;
+
+}
+
+static int remote_i2c_send(I2CSlave *i2c, uint8_t data)
+{
+    RemoteI2CState *s = REMOTE_I2C(i2c);
+
+
+    if (s->rx_pos == -1) {
+        s->rx_pos = data;
+    } else {
+        s->rx_buf[s->rx_pos++] = data;
+        s->rx_len++;
+        trace_remote_i2c_rx_data(i2c->address, (s->rx_pos - 1), data);
+    }
+
+    return 0;
+}
+
+static const Property remote_i2c_props[] = {
+     DEFINE_PROP_INT32("node_id", RemoteI2CState, node_id, 0x00),
+     DEFINE_PROP_STRING("tsocket", RemoteI2CState, tsocket),
+};
+
+static void remote_i2c_class_init(ObjectClass *oc, const void *data)
+{
+    DeviceClass *dc = DEVICE_CLASS(oc);
+    I2CSlaveClass *i2c = I2C_SLAVE_CLASS(oc);
+
+    device_class_set_props(dc, remote_i2c_props);
+    dc->realize = remote_i2c_realize;
+    i2c->event = remote_i2c_event;
+    i2c->recv = remote_i2c_recv;
+    i2c->send = remote_i2c_send;
+
+}
+
+static const TypeInfo remote_i2c_types[] = {
+    {
+        .name = TYPE_REMOTE_I2C,
+        .parent = TYPE_I2C_SLAVE,
+        .instance_size = sizeof(RemoteI2CState),
+        .class_init = remote_i2c_class_init,
+    },
+};
+
+DEFINE_TYPES(remote_i2c_types);

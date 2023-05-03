@@ -58,3 +58,9 @@ uint8_t *qbase64_decode(const char *input,
 
     return g_base64_decode(input, out_len);
 }
+
+char *qbase64_encode(const guchar *input,
+                        size_t in_len)
+{
+    return g_base64_encode(input, in_len);
+}

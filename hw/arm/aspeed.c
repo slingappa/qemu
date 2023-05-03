@@ -23,6 +23,13 @@
 #include "hw/core/qdev-clock.h"
 #include "system/system.h"
 
+#include "hw/sensor/tmp105.h"
+#include "hw/nvram/eeprom_at24c.h"
+#include "hw/i2c/smbus_eeprom.h"
+
+#define AST2600_EVB_HW_STRAP1 0x000000C0
+#define AST2600_EVB_HW_STRAP2 0x00000003
+
 #define AST_SMP_MAILBOX_BASE            0x1e6e2180
 #define AST_SMP_MBOX_FIELD_ENTRY        (AST_SMP_MAILBOX_BASE + 0x0)
 #define AST_SMP_MBOX_FIELD_GOSIGN       (AST_SMP_MAILBOX_BASE + 0x4)
@@ -399,6 +406,7 @@ void aspeed_machine_ast2600_class_emmc_init(ObjectClass *oc)
                                           "Set or unset boot from EMMC");
 }
 
+
 static void aspeed_machine_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
@@ -433,7 +441,7 @@ static const TypeInfo aspeed_machine_types[] = {
         .class_size    = sizeof(AspeedMachineClass),
         .class_init    = aspeed_machine_class_init,
         .abstract      = true,
-    }
+    },
 };
 
 DEFINE_TYPES(aspeed_machine_types)

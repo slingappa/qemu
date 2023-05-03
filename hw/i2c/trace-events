@@ -61,3 +61,14 @@ pca954x_read_data(uint8_t value) "PCA954X read data: 0x%02x"
 
 imx_i2c_read(const char *id, const char *reg, uint64_t ofs, uint64_t value) "%s:[%s (0x%" PRIx64 ")] -> 0x%02" PRIx64
 imx_i2c_write(const char *id, const char *reg, uint64_t ofs, uint64_t value) "%s:[%s (0x%" PRIx64 ")] <- 0x%02" PRIx64
+
+# remote_i2c.c
+remote_i2c_event(uint32_t evt) "evt 0x%02x"
+remote_i2c_rx_start(uint8_t addr) "addr 0x%02x"
+remote_i2c_rx_data(uint8_t addr, uint8_t offst, uint8_t data) "addr 0x%02x ofst 0x%02x data 0x%02x"
+remote_i2c_bh(uint8_t addr, uint8_t offst) "addr 0x%02x ofst 0x%02x"
+remote_i2c_resp(uint8_t addr, uint8_t offst) "addr: 0x%02x dlen: 0x%02x"
+remote_i2c_rx_end(uint8_t addr) "addr 0x%02x"
+remote_i2c_tx_start(uint8_t addr, uint8_t target_addr) "addr 0x%02x target_addr 0x%02x"
+remote_i2c_tx_data(uint8_t addr, uint8_t offst, uint8_t data) "addr 0x%02x ofst 0x%02x data 0x%02x"
+remote_i2c_tx_end(uint8_t addr) "addr 0x%02x"

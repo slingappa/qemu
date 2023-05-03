@@ -1,0 +1,37 @@
+Remote I2C emulation
+--------------------
+
+  Added remote I2C device, which emulates external char device as I2C slave.
+
+  Usage:
+
+  Add following to qemu options:
+
+          -device remote-i2c,bus=aspeed.i2c.bus.0,id=remote-i2c-test,address=0x62
+
+  emulates an I2C slave with 512 bytes data on it,redirects all the
+  I2C requests coming to bus number 0, and at address 0x62.
+
+  host detects the i2c device as follows:
+
+		root@vttunga:~# i2cdetect -y 1
+     	0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+		00:                         -- -- -- -- -- -- -- --
+		10: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+		20: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+		30: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+		40: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+		50: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+		60: -- -- 62 -- -- -- -- -- -- -- -- -- -- -- -- --
+		70: -- -- -- -- -- -- -- --
+
+  Data can be written to the slave as follows:
+
+		root@vttunga:~# i2cset -y 1 0x62 0 1 2 3 4 5 i
+
+  Data can be read from device as follows:
+
+		root@vttunga:~# i2cget -y 1 0x62 0 i 5
+		0x01 0x02 0x03 0x04 0x05
+
+

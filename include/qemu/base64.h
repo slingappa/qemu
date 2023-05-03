@@ -53,5 +53,7 @@ uint8_t *qbase64_decode(const char *input,
                         size_t *out_len,
                         Error **errp);
 
+char *qbase64_encode(const guchar *input,
+                        size_t in_len);
 
 #endif /* QEMU_BASE64_H */

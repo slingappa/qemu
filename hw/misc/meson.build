@@ -42,6 +42,9 @@ system_ss.add(when: 'CONFIG_K230_DECOMP_GZIP', if_true: files('k230_decomp_gzip.
 system_ss.add(when: 'CONFIG_SOPHGO_CV1800B_CLK', if_true: files('cv1800b_clk.c'))
 system_ss.add(when: 'CONFIG_TENSTORRENT', if_true: files('tt_atlantis_prcm.c'))
 
+specific_ss.add(when: 'CONFIG_VMS_BMC', if_true: files(
+  'vmsbmc_init.c' ))
+
 subdir('macio')
 
 # ivshmem devices

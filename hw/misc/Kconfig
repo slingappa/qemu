@@ -254,6 +254,9 @@ config SIFIVE_U_OTP
 config SIFIVE_U_PRCI
     bool
 
+config VMS_BMC
+    bool
+
 config VIRT_CTRL
     bool
 
