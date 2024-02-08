@@ -3974,6 +3974,16 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.ext_zbs = true,
         .cfg.ext_XVentanaCondOps = true,
 
+        /* TODO: cpu->cfg.ext_zam = true; */
+        .cfg.ext_zicntr = true,
+        .cfg.ext_zihintpause = true,
+        .cfg.ext_zihpm = true,
+        .cfg.ext_zicbop = true,
+        .cfg.cbop_blocksize = 64,
+
+        /* TODO: cpu->cfg.ext_smdisc = true; */
+        .cfg.ext_smepmp = true,
+
         .cfg.mvendorid = VEYRON_V1_MVENDORID,
         .cfg.marchid = VEYRON_V1_MARCHID,
         .cfg.mimpid = VEYRON_V1_MIMPID,
