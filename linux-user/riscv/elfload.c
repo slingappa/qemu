@@ -8,7 +8,7 @@
 
 const char *get_elf_cpu_model(uint32_t eflags)
 {
-    return "max";
+    return "veyron-v2";
 }
 
 void elf_core_copy_fpregs(target_elf_fpregset_t *r, const CPURISCVState *env)
