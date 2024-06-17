@@ -77,7 +77,9 @@ static void milkv_duo_init(MachineState *machine)
 
     if (machine->dtb) {
         fdt_load_addr = riscv_compute_fdt_addr(cv1800b_memmap[CV1800B_DEV_DRAM].base,
-                                               machine->ram_size, machine, &boot_info);
+                                               machine->ram_size,
+                                               0,
+                                               machine, &boot_info);
         riscv_load_fdt(fdt_load_addr, machine->fdt);
     }
 
