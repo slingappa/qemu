@@ -211,3 +211,6 @@ config MILKV_DUO
     depends on RISCV64
     default y
     select SOPHGO_CV1800B
+
+config VENTANA_CPU
+    bool
