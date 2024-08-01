@@ -643,6 +643,10 @@ void HELPER(wfi)(CPURISCVState *env)
             (env->dcsr & DCSR_STEP)) {
             return;
         }
+
+        if (env->wfi_cb && env->wfi_cb(env)) {
+            return;
+        }
         cs->halted = 1;
         cs->exception_index = EXCP_HLT;
         cpu_loop_exit(cs);

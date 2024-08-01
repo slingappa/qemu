@@ -543,6 +543,8 @@ struct CPUArchState {
     hwaddr kernel_addr;
     hwaddr fdt_addr;
 
+    bool (*wfi_cb)(void *);
+
 #ifdef CONFIG_KVM
     /* KVM floating-point state */
     uint32_t kvm_fcsr;
@@ -640,6 +642,11 @@ struct RISCVCPUClass {
 static inline bool riscv_has_ext(const CPURISCVState *env, uint32_t ext)
 {
     return (env->misa_ext & ext) != 0;
+}
+
+static inline void riscv_set_wfi_cb(CPURISCVState *env, void *cb)
+{
+    env->wfi_cb = cb ;
 }
 
 #include "cpu_user.h"
