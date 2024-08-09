@@ -3292,7 +3292,7 @@ static GString *format_inst(size_t tab, rv_decode *dec,
             break;
         case 'U':
             fmt++;
-            g_string_append_printf(buf, "%d", dec->imm >> 12);
+            g_string_append_printf(buf, "%d", dec->imm >> 12 & 0xfffff);
             if (*fmt == 'o') {
                 while (buf->len < tab * 2) {
                     g_string_append_c(buf, ' ');
