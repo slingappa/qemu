@@ -4065,6 +4065,18 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.max_satp_mode = VM_1_10_SV48,
     ),
 
+    DEFINE_RISCV_CPU(TYPE_RISCV_CPU_VEYRON_E2, TYPE_RISCV_CPU_VEYRON_V2,
+        .misa_mxl_max = MXL_RV64,
+
+        /* veyron-e2 exclusive configs */
+        .cfg.vlenb = 16, // vlen = 128, vlenb = 128/8
+        .cfg.elen = 64,
+
+        .cfg.mvendorid = VEYRON_E2_MVENDORID,
+        .cfg.marchid = VEYRON_E2_MARCHID,
+        .cfg.mimpid = VEYRON_E2_MIMPID,
+    ),
+
     DEFINE_RISCV_CPU(TYPE_RISCV_CPU_XIANGSHAN_NANHU, TYPE_RISCV_VENDOR_CPU,
         .misa_mxl_max = MXL_RV64,
         .misa_ext = RVG | RVC | RVB | RVS | RVU,
