@@ -61,6 +61,8 @@
 #include "qapi/qapi-type-infos-common.h"
 #include "hw/virtio/virtio-iommu.h"
 #include "hw/uefi/var-service-api.h"
+#include "qemu/log.h"
+#include "hw/riscv/riscv_reri_hart_dev.h"
 
 #include "aia.h"
 
@@ -70,6 +72,20 @@ static bool virt_use_kvm_aia_aplic_imsic(RISCVVirtAIAType aia_type)
     bool msimode = aia_type == VIRT_AIA_TYPE_APLIC_IMSIC;
 
     return riscv_is_kvm_aia_aplic_imsic(msimode);
+}
+
+static bool virt_get_reri(Object *obj, Error **errp)
+{
+    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
+
+    return s->have_reri;
+}
+
+static void virt_set_reri(Object *obj, bool value, Error **errp)
+{
+    RISCVVirtState *s = RISCV_VIRT_MACHINE(obj);
+
+    s->have_reri = value;
 }
 
 static bool virt_is_acpi_enabled(RISCVVirtState *s)
@@ -98,7 +114,10 @@ static const MemMapEntry virt_memmap[] = {
     [VIRT_ACLINT_SSWI] =  {  0x2F00000,        0x4000 },
     [VIRT_PCIE_PIO] =     {  0x3000000,       0x10000 },
     [VIRT_IOMMU_SYS] =    {  0x3010000,        0x1000 },
-    [VIRT_PLATFORM_BUS] = {  0x4000000,     0x2000000 },
+    [VIRT_RERI_BANK_DRAM] =  {  0x4000000,    0x10000 },
+    [VIRT_RERI_BANK_HARTS] = {  0x4010000,    HARTS_ERR_BANK_SIZE(VIRT_CPUS_MAX) },
+    [VIRT_PLATFORM_BUS] = {  0x5000000,     0x2000000 },
+    [VIRT_ACPI_GED] =     {  0x7000000,           0x8 },
     [VIRT_PLIC] =         {  0xc000000, VIRT_PLIC_SIZE(VIRT_CPUS_MAX * 2) },
     [VIRT_APLIC_M] =      {  0xc000000, APLIC_SIZE(VIRT_CPUS_MAX) },
     [VIRT_APLIC_S] =      {  0xd000000, APLIC_SIZE(VIRT_CPUS_MAX) },
@@ -114,6 +133,8 @@ static const MemMapEntry virt_memmap[] = {
     [VIRT_PCIE_MMIO] =    { 0x40000000,    0x40000000 },
     [VIRT_DRAM] =         { 0x80000000,           0x0 },
 };
+
+#define APEI_MEM_SZ			0x80000UL
 
 /* PCIe high mmio is fixed for RV32 */
 #define VIRT32_HIGH_PCIE_MMIO_BASE  0x300000000ULL
@@ -452,6 +473,135 @@ static void create_fdt_virtio_iommu(RISCVVirtState *s, uint16_t bdf)
                            bdf + 1, iommu_phandle, bdf + 1, 0xffff - bdf);
 }
 
+#define LOCAL_SSE_RAS_EVT               0x0
+#define LOCAL_SSE_RAS_PLAT_EVT_START    0x4000
+#define LOCAL_SSE_RAS_PLAT_EVT_END      0x7fff
+#define GLOBAL_SSE_RAS_EVT              0x8000
+#define GLOBAL_SSE_RAS_PLAT_EVT_START   0xc000
+#define GLOBAL_SSE_RAS_PLAT_EVT_END     0xffff
+
+static void create_fdt_reri_harts(RISCVVirtState *s, const MemMapEntry *memmap,
+                                  uint32_t svec, uint32_t *sid)
+{
+    MachineState *ms = MACHINE(s);
+    g_autofree uint32_t *cpu_fdt_phandles = g_new0(uint32_t, ms->smp.cpus);
+    char *name;
+    uint32_t src_id;
+    int socket_count = riscv_socket_count(ms);
+    int i;
+
+    for (int socket = (socket_count - 1); socket >= 0; socket--) {
+        for (i = 0; i < ms->smp.cpus; i++) {
+            g_autofree char *cpu_name = g_strdup_printf("/cpus/cpu@%d",
+                                            s->soc[socket].hartid_base + i);
+            cpu_fdt_phandles[i] = cpu_to_be32(
+                    qemu_fdt_get_phandle(ms->fdt, cpu_name));
+        }
+    }
+
+    name = g_strdup_printf("/chosen/opensbi-config/ras-agent-0/harts@%lx",
+                           (long)memmap[VIRT_RERI_BANK_HARTS].base);
+    qemu_fdt_add_subnode(ms->fdt, name);
+    qemu_fdt_setprop_string(ms->fdt, name, "compatible", "riscv,reri-harts");
+    qemu_fdt_setprop_sized_cells(ms->fdt, name, "reg",
+        2, memmap[VIRT_RERI_BANK_HARTS].base, 2, memmap[VIRT_RERI_BANK_HARTS].size);
+
+    src_id = ++(*sid);
+    *sid += ms->smp.cpus;
+    qemu_fdt_setprop_cell(ms->fdt, name, "sse-event-id", svec);
+    qemu_fdt_setprop(ms->fdt, name, "target-harts",
+                     cpu_fdt_phandles, sizeof(*cpu_fdt_phandles) * ms->smp.cpus);
+    qemu_fdt_setprop_cell(ms->fdt, name, "base-source-id", src_id);
+    qemu_fdt_setprop_cell(ms->fdt, name, "notif-type", 1);
+
+    g_free(name);
+}
+
+static void create_fdt_reri_dram(RISCVVirtState *s, const MemMapEntry *memmap,
+                                 uint32_t svec, uint32_t *sid)
+{
+    char *name;
+    MachineState *mc = MACHINE(s);
+    uint32_t src_id;
+
+    name = g_strdup_printf("/chosen/opensbi-config/ras-agent-0/dram@%lx",
+                           (long)memmap[VIRT_RERI_BANK_DRAM].base);
+    qemu_fdt_add_subnode(mc->fdt, name);
+    qemu_fdt_setprop_string(mc->fdt, name, "compatible", "riscv,reri-dram");
+    qemu_fdt_setprop_sized_cells(mc->fdt, name, "reg",
+        2, memmap[VIRT_RERI_BANK_DRAM].base, 2, memmap[VIRT_RERI_BANK_DRAM].size);
+
+    src_id = ++(*sid);
+    qemu_fdt_setprop_cell(mc->fdt, name, "sse-event-id", svec);
+    qemu_fdt_setprop_cell(mc->fdt, name, "source-id", src_id);
+    qemu_fdt_setprop_cell(mc->fdt, name, "notif-type", 1);
+    g_free(name);
+}
+
+static void create_fdt_apei_res_mem(RISCVVirtState *s, const MemMapEntry *memmap,
+                                    uint64_t base, uint64_t size,
+                                    uint32_t *phandle, uint32_t *res_mem_handle)
+{
+    char *name;
+    MachineState *mc = MACHINE(s);
+
+    *res_mem_handle = (*phandle)++;
+
+    name = g_strdup_printf("/reserved-memory");
+    qemu_fdt_add_subnode(mc->fdt, name);
+    qemu_fdt_setprop_cell(mc->fdt, name, "#address-cells", 0x2);
+    qemu_fdt_setprop_cell(mc->fdt, name, "#size-cells", 0x2);
+    qemu_fdt_setprop(mc->fdt, name, "ranges", NULL, 0);
+    g_free(name);
+
+    name = g_strdup_printf("/reserved-memory/apei-ghes-reserved");
+    qemu_fdt_add_subnode(mc->fdt, name);
+    qemu_fdt_setprop_sized_cells(mc->fdt, name, "reg",
+        2, base, 2, size);
+    qemu_fdt_setprop_cells(mc->fdt, name, "phandle", *res_mem_handle);
+    qemu_fdt_setprop(mc->fdt, name, "no-map", NULL, 0);
+
+    g_free(name);
+}
+
+static void create_fdt_reri_base_node(RISCVVirtState *s, uint32_t rm_handle)
+{
+    MachineState *ms = MACHINE(s);
+    char *name;
+
+    name = g_strdup_printf("/chosen/%s", "opensbi-config");
+    qemu_fdt_add_subnode(ms->fdt, name);
+    qemu_fdt_setprop_string(ms->fdt, name, "compatible", "opensbi,config");
+    g_free(name);
+
+    name = g_strdup_printf("/chosen/opensbi-config/%s", "ras-agent-0");
+    qemu_fdt_add_subnode(ms->fdt, name);
+    qemu_fdt_setprop_string(ms->fdt, name, "compatible", "riscv,sbi-ras-agent");
+    qemu_fdt_setprop_cell(ms->fdt, name, "reserved-memory-handle", rm_handle);
+    qemu_fdt_setprop_cell(ms->fdt, name, "riscv,sbi-mpxy-channel-id", 0x1002);
+    qemu_fdt_setprop_cell(ms->fdt, name, "#size-cells", 0x2);
+
+    g_free(name);
+}
+
+static void create_reri_nodes(RISCVVirtState *s, uint32_t *phandle)
+{
+    MachineState *ms = MACHINE(s);
+    uint32_t reri_res_mem_phandle = 0, src_ids = 0;
+    uint64_t ghes_mem_addr;
+
+    ghes_mem_addr = riscv_compute_apei_addr(virt_memmap[VIRT_DRAM].base,
+                                            virt_memmap[VIRT_DRAM].size,
+                                            0, /* at the end of DRAM */
+                                            APEI_MEM_SZ, ms);
+
+    create_fdt_apei_res_mem(s, virt_memmap, ghes_mem_addr, APEI_MEM_SZ, phandle,
+                            &reri_res_mem_phandle);
+    create_fdt_reri_base_node(s, reri_res_mem_phandle);
+    create_fdt_reri_harts(s, virt_memmap, LOCAL_SSE_RAS_EVT, &src_ids);
+    create_fdt_reri_dram(s, virt_memmap, GLOBAL_SSE_RAS_EVT, &src_ids);
+}
+
 static void create_fdt_iommu(RISCVVirtState *s, uint16_t bdf)
 {
     const char comp[] = "riscv,pci-iommu";
@@ -518,6 +668,10 @@ static void finalize_fdt(RISCVVirtState *s)
 
     riscv_create_fdt_rtc(MACHINE(s)->fdt, &s->memmap[VIRT_RTC], RTC_IRQ,
                          s->aia_type, irq_mmio_phandle);
+
+    if (s->have_reri) {
+        create_reri_nodes(s, &phandle);
+    }
 }
 
 static void create_fdt(RISCVVirtState *s)
@@ -637,6 +791,7 @@ static void virt_machine_done(Notifier *notifier, void *data)
     uint64_t kernel_entry = 0;
     BlockBackend *pflash_blk0;
     RISCVBootInfo boot_info;
+    uint64_t ghes_loc = 0;
 
     /*
      * An user provided dtb must include everything, including
@@ -696,9 +851,17 @@ static void virt_machine_done(Notifier *notifier, void *data)
         kernel_entry = boot_info.image_low_addr;
     }
 
+    if (s->have_reri) {
+        ghes_loc = riscv_compute_apei_addr(s->memmap[VIRT_DRAM].base,
+                                           s->memmap[VIRT_DRAM].size,
+                                           0, /* end of dram */
+                                           APEI_MEM_SZ,
+                                           machine);
+    }
+
     fdt_load_addr = riscv_compute_fdt_addr(s->memmap[VIRT_DRAM].base,
                                            s->memmap[VIRT_DRAM].size,
-                                           0,
+                                           ghes_loc,
                                            machine, &boot_info);
     riscv_load_fdt(fdt_load_addr, machine->fdt);
 
@@ -912,6 +1075,26 @@ static void virt_machine_init(MachineState *machine)
 
     /* SiFive Test MMIO device */
     sifive_test_create(s->memmap[VIRT_TEST].base);
+
+    if (s->have_reri) {
+        base_hartid = riscv_socket_first_hartid(machine, 0);
+        if (base_hartid < 0) {
+            error_report("can't find hartid base for socket%d", 0);
+            exit(1);
+        }
+
+        hart_count = riscv_socket_hart_count(machine, 0);
+        if (hart_count < 0) {
+            error_report("can't find hart count for socket%d", 0);
+            exit(1);
+        }
+
+        for (i = 0; i < hart_count; i++) {
+            /* RERI HART device emulator */
+            riscv_reri_hart_create((s->memmap[VIRT_RERI_BANK_HARTS].base + (i * RISCV_RERI_DEV_SIZE)),
+                                   base_hartid + i);
+        }
+    }
 
     /* VirtIO MMIO devices */
     for (i = 0; i < VIRTIO_COUNT; i++) {
@@ -1201,6 +1384,12 @@ static void virt_machine_class_init(ObjectClass *oc, const void *data)
                                    virt_set_iommu_sys);
     object_class_property_set_description(oc, "iommu-sys",
                                           "Enable IOMMU platform device");
+
+    object_class_property_add_bool(oc, "reri", virt_get_reri,
+                                   virt_set_reri);
+    object_class_property_set_description(oc, "reri",
+                                          "Set on/off to enable/disable "
+                                          "RERI support");
 }
 
 static const TypeInfo virt_machine_typeinfo = {
