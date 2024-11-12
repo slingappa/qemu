@@ -4341,6 +4341,10 @@ foreach target : target_dirs
       arch_deps += t.dependencies()
     endif
 
+    # Use simplistic, build non-blocking and universal approach
+    #   - Add header files folder path to include list irrespective of arch
+    target_inc += include_directories('hw/misc/vmsbmc/include')
+
     hw_dir = target_name == 'sparc64' ? 'sparc64' : target_base_arch
     if hw_arch.has_key(hw_dir)
       hw = hw_arch[hw_dir].apply(config_target, strict: false)
