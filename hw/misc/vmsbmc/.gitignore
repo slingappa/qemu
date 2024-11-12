@@ -1,0 +1,8 @@
+# Directories
+build/
+install/
+
+# Files
+compile_flags.txt
+tags
+cscope*
