@@ -43,7 +43,23 @@ system_ss.add(when: 'CONFIG_SOPHGO_CV1800B_CLK', if_true: files('cv1800b_clk.c')
 system_ss.add(when: 'CONFIG_TENSTORRENT', if_true: files('tt_atlantis_prcm.c'))
 
 specific_ss.add(when: 'CONFIG_VMS_BMC', if_true: files(
-  'vmsbmc_init.c' ))
+  'vmsbmc_env.c',
+  'vmsbmc_hal.c',
+  'vmsbmc_init.c',
+  'vmsbmc_queues.c',
+  'vmsbmc_socket.c',
+  'vmsbmc/lib/vmsbmc_commands.c',
+  'vmsbmc/lib/vmsbmc_command_cpu_info.c',
+  'vmsbmc/lib/vmsbmc_command_dimm_info.c',
+  'vmsbmc/lib/vmsbmc_command_spec_ver.c',
+  'vmsbmc/lib/vmsbmc_command_fw_ver.c',
+  'vmsbmc/lib/vmsbmc_command_build_id.c',
+  'vmsbmc/lib/vmsbmc_command_mfc_id.c',
+  'vmsbmc/lib/vmsbmc_command_dev_id.c',
+  'vmsbmc/lib/vmsbmc_command_sysreset.c',
+  'vmsbmc/lib/vmsbmc_command_sysshutdown.c',
+  'vmsbmc/lib/vmsbmc_context.c',
+  'vmsbmc/lib/vmsbmc_transport.c'))
 
 subdir('macio')
 
