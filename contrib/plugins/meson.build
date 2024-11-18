@@ -1,5 +1,4 @@
 contrib_plugins = [
-'bbv.c',
 'cache.c',
 'cflow.c',
 'drcov.c',
