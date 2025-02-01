@@ -18,6 +18,8 @@ riscv_ss.add(when: 'CONFIG_ARM_COMPATIBLE_SEMIHOSTING',
 riscv_ss.add(files(
   'cpu.c',
   'gdbstub.c',
+  # FIXME:  trace helper should be moved to tcg subdir and moved to system_ss
+  'trace_helper.c',
 ))
 
 riscv_stubs_ss = ss.source_set()
