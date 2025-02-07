@@ -28,6 +28,7 @@ riscv_ss.add(when: 'CONFIG_SOPHGO_CV1800B', if_true: files('cv1800b.c'))
 riscv_ss.add(when: 'CONFIG_MILKV_DUO', if_true: files('milkv_duo.c'))
 riscv_ss.add(when: 'CONFIG_RISCV_RERI', if_true: files('riscv_reri_helper.c'))
 riscv_ss.add(when: 'CONFIG_RISCV_RERI', if_true: files('riscv_reri_hart_dev.c'))
-riscv_ss.add(when: 'CONFIG_RISCV_TRACE', if_true: files('trace-encoder.c', 'trace-ram-sink.c'))
+riscv_ss.add(when: 'CONFIG_RISCV_TRACE', if_true: files('trace-encoder.c',
+        'trace-ram-sink.c', 'rv-trace-messages.c'))
 
 hw_arch += {'riscv': riscv_ss}
