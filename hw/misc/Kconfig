@@ -257,6 +257,9 @@ config SIFIVE_U_PRCI
 config VMS_BMC
     bool
 
+config VMSAUTH
+    bool
+
 config VIRT_CTRL
     bool
 
