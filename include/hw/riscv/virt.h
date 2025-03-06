@@ -67,6 +67,9 @@ struct RISCVVirtState {
     OnOffAuto iommu_sys;
     uint16_t pci_iommu_bdf;
     uint16_t num_sources;
+
+    bool trace_log;
+    bool trace_dryrun;
 };
 
 enum {
