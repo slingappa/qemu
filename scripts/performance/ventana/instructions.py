@@ -16,6 +16,9 @@
 # Note that vendor extensions show up as illegal instructions from
 # the qemu plugin.  cboz shows up as "lq" of all things...  Weird.
 #
+
+from abc import ABC, abstractmethod
+
 insn_group_dict = {
                    'prefetch.i' : 'hints',
                    'prefetch.r' : 'hints',
@@ -43,6 +46,7 @@ insn_group_dict = {
                    'move' : 'alu',
 
                    'zext.b' : 'extensions',
+                   'c.zext.b' : 'extensions',
 
                    'and' : 'logical',
                    'andi' : 'logical',
@@ -92,9 +96,14 @@ insn_group_dict = {
                    'lhu' : 'loads',
                    'lw' : 'loads',
 
+                   'c.lhu' : 'loads',
+                   'c.lbu' : 'loads',
+                   'c.lh' : 'loads',
+
                    'not' : 'logical',
                    'or' : 'logical',
                    'ori' : 'logical',
+                   'c.not' : 'logical',
 
                    'auipc' : 'alu',
 
@@ -112,6 +121,8 @@ insn_group_dict = {
                    'sb' : 'stores',
                    'sh' : 'stores',
                    'sw' : 'stores',
+                   'c.sb' : 'stores',
+                   'c.sh' : 'stores',
 
                    'fence' : 'atomics',
                    'fence.i' : 'atomics',
@@ -236,7 +247,7 @@ insn_group_dict = {
                    'amomin.d.aq.rl' : 'atomics',
                    'amominu.d.aq.rl' : 'atomics',
 
-
+                   'c.mul' : 'multiply',
                    'mul' : 'multiply',
                    'mulh' : 'multiply',
                    'mulhu' : 'multiply',
@@ -285,6 +296,11 @@ insn_group_dict = {
                    'sext.b' : 'extensions',
                    'sext.h' : 'extensions',
                    'zext.h' : 'extensions',
+                   'c.zext.h' : 'extensions',
+                   'c.zext.w' : 'extensions',
+                   'c.sext.b' : 'extensions',
+                   'c.sext.h' : 'extensions',
+
                    'add.uw' : 'alu',
                    'andn' : 'logical',
                    'xnor' : 'logical',
@@ -402,6 +418,12 @@ insn_group_dict = {
                    'vmv.v.x' : 'vector',
                    'vmv.s.x' : 'vector',
                    'vmv.x.s' : 'vector',
+                   'vmorn.mm' : 'vector',
+                   'vwsll.vi' : 'vector',
+                   'vmulhu.vx' : 'vector',
+                   'vror.vi' : 'vector',
+                   'vwsll.vx' : 'vector',
+
                    'vsetvli' : 'vsetvl',
                    'vsetivli' : 'vsetvl',
                    'vid.v' : 'vector',
@@ -412,6 +434,8 @@ insn_group_dict = {
                    'vand.vx' : 'vector',
                    'vand.vi' : 'vector',
                    'vand.vv' : 'vector',
+                   'vandn.vv' : 'vector',
+
                    'vxor.vv' : 'vector',
                    'vxor.vi' : 'vector',
                    'vor.vv' : 'vector',
@@ -615,3 +639,369 @@ insn_group_dict = {
                    'vror.vv' : 'vector',
 }
 
+class RISCVInsn():
+    def __init__(self, opcode, rd=None, rs1=None, rs2=None, imm=None):
+        self.opcode = opcode
+        self.rd = rd
+        self.rs1 = rs1
+        self.rs2 = rs2
+        self.imm = imm
+
+    def __str__(self):
+        return f"opcode {self.opcode} rd {self.rd} rs2 {self.rs2} rs1 {self.rs1} imm {self.imm}"
+
+
+def insn_is_store(opcode):
+    if opcode in ['sb', 'sh', 'sw', 'sd']:
+        return True
+
+    return False
+
+def insn_is_load(opcode):
+    if opcode in ['lb', 'lh', 'lw', 'ld']:
+        return True
+
+    return False
+
+
+'''
+For stores we expect:
+"sd                      zero,24(sp)"
+
+collect_line[0] = opcode
+collect_line[1] = rs2,imm(rs1)
+'''
+def parse_store(collect_line: list[str]) -> RISCVInsn:
+    opcode = collect_line[0]
+
+    operands = collect_line[1].split(',')
+    rs2 = operands[0]
+
+    imm_rs1 = operands[1].split('(')
+    imm = imm_rs1[0]
+    if imm == 'zero':
+        imm = 0
+    else:
+        imm = int(imm)
+
+    rs1 = imm_rs1[1][:-1]
+
+    return RISCVInsn(opcode, rs1=rs1, rs2=rs2, imm=imm)
+
+
+'''
+For loads we expect:
+"ld                      a3,16(s0)"
+
+collect_line[0] = opcode
+collect_line[1] = rd,imm(rs1)
+'''
+def parse_load(collect_line: list[str]) -> RISCVInsn:
+    opcode = collect_line[0]
+
+    operands = collect_line[1].split(',')
+    rd = operands[0]
+
+    imm_rs1 = operands[1].split('(')
+    imm = imm_rs1[0]
+    if imm == 'zero':
+        imm = 0
+    else:
+        imm = int(imm)
+
+    rs1 = imm_rs1[1][:-1]
+
+    return RISCVInsn(opcode, rs1=rs1, rd=rd, imm=imm)
+
+
+def parse_fusable_insn(collect_line: list[str]) -> RISCVInsn:
+    opcode = collect_line[0]
+
+    if insn_is_store(opcode):
+        return parse_store(collect_line)
+
+    if insn_is_load(opcode):
+        return parse_load(collect_line)
+
+    operands = collect_line[1].split(',')
+
+    match opcode:
+        # auipc rd, imm
+        # lui rd, imm
+        case 'auipc'| 'lui':
+            rd = operands[0]
+            imm = operands[1]
+            return RISCVInsn(opcode, rd=rd, imm=imm)
+        # addi/addiw rd, rs1, imm
+        case 'addi' | 'addiw':
+            rd = operands[0]
+            rs1 = operands[1]
+            imm = operands[2]
+            return RISCVInsn(opcode, rd=rd, rs1=rs1, imm=imm)
+        # add/add.uw rd, rs1, rs2
+        case 'add' | 'addw' |'add.uw' | 'sub' | 'subw' | \
+            'xor' | 'xnor' | 'and' | 'andn' | 'or' | 'orn' | 'max':
+            rd = operands[0]
+            rs1 = operands[1]
+            rs2 = operands[2]
+            return RISCVInsn(opcode, rd=rd, rs1=rs1, rs2=rs2)
+        # slli/srli rd, rs1, imm
+        case 'slli' | 'srli' | 'andi':
+            rd = operands[0]
+            rs1 = operands[1]
+            imm = operands[2]
+            return RISCVInsn(opcode, rd=rd, rs1=rs1, imm=imm)
+        case 'sh1add' | 'sh2add' |'sh3add' | 'sh1add.uw' | 'sh2add.uw' |'sh3add.uw':
+            rd = operands[0]
+            rs1 = operands[1]
+            rs2 = operands[2]
+            return RISCVInsn(opcode, rd=rd, rs1=rs1, rs2=rs2)
+        case 'orc.b' | 'not' | 'ctz' | 'neg':
+            rd = operands[0]
+            rs1 = operands[1]
+            return RISCVInsn(opcode, rd=rd, rs1=rs1)
+    return None
+
+
+class RISCVInsnsMacroFusion(ABC):
+    def __init__(self, name, opcode1, opcode2):
+        self.name = name
+        self.opcode1 = opcode1
+        self.opcode2 = opcode2
+
+    @abstractmethod
+    def check_if_macrofusion_possible(self,
+                                      insn1: RISCVInsn,
+                                      insn2: RISCVInsn) -> bool:
+        if insn1.opcode != self.opcode1 or insn2.opcode != self.opcode2:
+            return False
+
+        return True
+
+
+class StorePairMacroFusion(RISCVInsnsMacroFusion):
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if insn1.imm == insn2.imm:
+            return False
+
+        store_size = 0
+        match insn1.opcode:
+            case 'sb':
+                store_size = 1
+            case 'sh':
+                store_size = 2
+            case 'sw':
+                store_size = 4
+            case 'sd':
+                store_size = 8
+
+        if (insn1.imm % store_size == 0
+            and insn2.imm % store_size == 0
+            and abs(insn1.imm - insn2.imm) == store_size
+        ):
+            return True
+
+        return False
+
+'''
+This class tries to model a basic fusion case where,
+for insn1 and insn2:
+
+insn1: opcode1 rd  rs1   rs2(or imm)
+insn2: opcode2 rd  rs1   rs2(or imm)
+
+A fusion with opcode1 + opcode2 happens if
+
+insn1.rd = insn2.rs1
+
+Note that we're NOT put restrictions on insn2.rd.
+'''
+class SimpleMacroFusion(RISCVInsnsMacroFusion):
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if insn1.rd != insn2.rs1:
+            return False
+
+        return True
+
+'''
+Model this fusion:
+
+addiw rd, rs1, imm
+lw rd, 0(rs1)
+'''
+class ADDIWLWMacroFusion(SimpleMacroFusion):
+    def __init__(self):
+        super().__init__("addiw+lw", "addiw", "lw")
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if int(insn2.imm) == 0:
+            return True
+
+        return False
+
+
+'''
+Model fusions with slli4 (immediate 4):
+
+slli rd, rs1, 4
+opcode2 ...
+'''
+class SLLI4MacroFusion(SimpleMacroFusion):
+    def __init__(self, opcode2):
+        name = "slli4+" + opcode2
+        super().__init__(name, "slli", opcode2)
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if int(insn1.imm) == 4:
+            return True
+
+        return False
+
+
+'''
+Model fusions with slli14 (immediate 1-4):
+
+slli rd, rs1, 1-4
+opcode2 ...
+'''
+class SLLI14MacroFusion(SimpleMacroFusion):
+    def __init__(self, opcode2):
+        name = "slli14+" + opcode2
+        super().__init__(name, "slli", opcode2)
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if 1 <= int(insn1.imm) <= 4:
+            return True
+
+        return False
+
+
+'''
+Model fusions with slli14 (immediate 1-4):
+
+slli rd, rs1, 1-4
+opcode2 ...
+'''
+class SLLI14MacroFusion(SimpleMacroFusion):
+    def __init__(self, opcode2):
+        name = "slli14+" + opcode2
+        super().__init__(name, "slli", opcode2)
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if 1 <= int(insn1.imm) <= 4:
+            return True
+
+        return False
+
+'''
+Model orc.b with xori rd, rs1, -1 (i.e. not)
+'''
+class ORCBXORIMacroFusion(SimpleMacroFusion):
+    def __init__(self):
+        super().__init__("orc.b+not(xori)", "orc.b", "xori")
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if int(insn2.imm) == -1:
+            return True
+
+        return False
+
+'''
+Model ctz with andi63
+'''
+class CTZANDI63MacroFusion(SimpleMacroFusion):
+    def __init__(self):
+        super().__init__("ctz+andi63", "ctz", "andi")
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if int(insn2.imm) == 63:
+            return True
+
+        return False
+
+
+'''
+Model sub with rs2 zero (neg) and max
+'''
+class SUBMAXMacroFusion(SimpleMacroFusion):
+    def __init__(self):
+        super().__init__("sub(neg)+max", "sub", "max")
+
+    def check_if_macrofusion_possible(self, insn1, insn2):
+        if not super().check_if_macrofusion_possible(insn1, insn2):
+            return False
+
+        if insn1.rs2 == 'zero':
+            return True
+
+        return False
+
+
+macrofusions = [
+    StorePairMacroFusion("sb+sb", 'sb', 'sb'),
+    StorePairMacroFusion("sh+sh", 'sh', 'sh'),
+    StorePairMacroFusion("sw+sw", 'sw', 'sw'),
+    StorePairMacroFusion("sd+sd", 'sd', 'sd'),
+    SimpleMacroFusion("lui+addi", "lui", "addi"),
+    SimpleMacroFusion("lui+addiw", "lui", "addiw"),
+    SimpleMacroFusion("auipc+addi", "auipc", "addi"),
+    SimpleMacroFusion("add+ld", "add", "ld"),
+    SimpleMacroFusion("add+lw", "add", "lw"),
+    SimpleMacroFusion("auipc+ld", "auipc", "ld"),
+    SimpleMacroFusion("lui+ld", "lui", "ld"),
+    SimpleMacroFusion("slli+srli", "slli", "srli"),
+    SimpleMacroFusion("addi+ld", "addi", "ld"),
+    SimpleMacroFusion("addi+lw", "addi", "lw"),
+    SimpleMacroFusion("addw+lw", "addw", "lw"),
+    SimpleMacroFusion("add.uw+lw", "add.uw", "lw"),
+    SimpleMacroFusion("sh1add+ld", "sh1add", "ld"),
+    SimpleMacroFusion("sh2add+ld", "sh2add", "ld"),
+    SimpleMacroFusion("sh3add+ld", "sh3add", "ld"),
+    SimpleMacroFusion("sh1add.uw+lw", "sh1add.uw", "lw"),
+    SimpleMacroFusion("sh2add.uw+lw", "sh2add.uw", "lw"),
+    SimpleMacroFusion("sh3add.uw+lw", "sh3add.uw", "lw"),
+    ADDIWLWMacroFusion(),
+    SLLI4MacroFusion('add'),
+    SLLI4MacroFusion('add.uw'),
+    SLLI14MacroFusion('addw'),
+    SLLI14MacroFusion('sub'),
+    SLLI14MacroFusion('subw'),
+    SLLI14MacroFusion('xor'),
+    SLLI14MacroFusion('xnor'),
+    SLLI14MacroFusion('and'),
+    SLLI14MacroFusion('andn'),
+    SLLI14MacroFusion('or'),
+    SLLI14MacroFusion('orn'),
+    SimpleMacroFusion("orc.b+not", "orc.b", "not"),
+    ORCBXORIMacroFusion(),
+    CTZANDI63MacroFusion(),
+]
+
+fusion_opcodes = []
+
+[fusion_opcodes.append(f.opcode1) for f in macrofusions if f.opcode1 not in fusion_opcodes]
+[fusion_opcodes.append(f.opcode2) for f in macrofusions if f.opcode2 not in fusion_opcodes]

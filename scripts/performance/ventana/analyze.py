@@ -42,6 +42,7 @@ group_dict = my_dict()
 addr_to_bb_cycles_dict = my_dict()
 func_to_cycles_dict = my_dict()
 addr_to_line = my_dict()
+fusions = my_dict()
 singletons = [(0,0)]
 address_targets = []
 total_sector_misalign = 0
@@ -66,6 +67,9 @@ def read_collect_file ():
     global total_cycles
     global lines
     global total_sector_misalign
+
+    prev_insn = None
+    curr_insn = None
 
     total = 0
     normal = 0
@@ -95,6 +99,9 @@ def read_collect_file ():
         if is_translation_block_marker (line):
             # Note that we've found the first marker
             first_marker_found = 1
+
+            prev_insn = None
+            curr_insn = None
 
             # <address> <total count> <percentage> <name>
             # First extract the total count and function name (if known)
@@ -199,6 +206,19 @@ def read_collect_file ():
                 group_dict.add (instructions.insn_group_dict[x[0]], count)
             total = total + count
 
+            if x[0] in instructions.fusion_opcodes:
+                curr_insn = instructions.parse_fusable_insn(x)
+            else:
+                curr_insn = None
+
+            if prev_insn is not None and curr_insn is not None:
+                for fusion in instructions.macrofusions:
+                    if fusion.check_if_macrofusion_possible(prev_insn, curr_insn):
+                        fusions.add(fusion.name, 1)
+                        break
+
+            prev_insn = curr_insn
+
             # We key singleton block detection on a conditional branch
             # around a single instruction.  Those will be in the cbr
             # group with an offset of 2 or 4 depending on the size of
@@ -249,6 +269,9 @@ if args.groups:
     for k, v in sorted(group_dict.items(), key=lambda item: item[1], reverse=True):
         print (k.rjust(18), f"{v:,}")
 #        print (k.rjust(18), f"{v:,}", (v / total) * 100)
+    print ('Fusions:')
+    for k, v in sorted(fusions.items(), key=lambda item: item[1], reverse=True):
+        print (k.rjust(18), "-", f"{v:,}")
 
 if args.group:
     print ('Instruction Group:')
