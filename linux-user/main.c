@@ -71,6 +71,10 @@
 char *exec_path;
 char real_exec_path[PATH_MAX];
 
+int execv_prefix_argc = 0;
+static char *default_execv_prefix_argv = NULL;
+char **execv_prefix_argv = &default_execv_prefix_argv;
+
 static bool opt_one_insn_per_tb;
 static unsigned long opt_tb_size;
 static const char *argv0;
@@ -439,6 +443,28 @@ static void handle_arg_trace(const char *arg)
     trace_opt_parse(arg);
 }
 
+static void handle_arg_execv_prefix(const char *arg)
+{
+    char *r, *p, *token;
+    char **next_arg;
+    int max_argc = 1;
+    r = strdup(arg);
+    for (p = r; *p != '\0'; p++) {
+        if (*p == ' ') {
+            max_argc++;
+        }
+    }
+    execv_prefix_argc = 0;
+    execv_prefix_argv = g_new0(char *, max_argc + 1);
+    p = r;
+    next_arg = execv_prefix_argv;
+    while ((token = strsep(&p, " ")) != NULL) {
+        *(next_arg++) = token;
+        execv_prefix_argc++;
+    }
+    *next_arg = NULL;
+}
+
 #if defined(TARGET_XTENSA)
 static void handle_arg_abi_call0(const char *arg)
 {
@@ -520,6 +546,8 @@ static const struct qemu_argument arg_table[] = {
      "",           "Seed for pseudo-random number generator"},
     {"trace",      "QEMU_TRACE",       true,  handle_arg_trace,
      "",           "[[enable=]<pattern>][,events=<file>][,file=<file>]"},
+    {"execv-prefix", "QEMU_EXECV_PREFIX", true, handle_arg_execv_prefix,
+     "prefix",     "modify execv syscalls to run under a prefix"},
 #ifdef CONFIG_PLUGIN
     {"plugin",     "QEMU_PLUGIN",      true,  handle_arg_plugin,
      "",           "[file=]<file>[,<argname>=<argvalue>]"},

@@ -25,6 +25,8 @@
 #include "user/probe-guest-base.h"
 
 extern char *exec_path;
+extern int execv_prefix_argc;
+extern char **execv_prefix_argv;
 extern char real_exec_path[PATH_MAX];
 void init_task_state(TaskState *ts);
 void task_settid(TaskState *);

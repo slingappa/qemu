@@ -9036,10 +9036,11 @@ static int do_execv(CPUArchState *cpu_env, int dirfd,
     int argc, envc;
     abi_ulong gp;
     abi_ulong addr;
+    int i;
     char **q;
     void *p;
 
-    argc = 0;
+    argc = execv_prefix_argc;
 
     for (gp = guest_argp; gp; gp += sizeof(abi_ulong)) {
         if (get_user_ual(addr, gp)) {
@@ -9064,7 +9065,10 @@ static int do_execv(CPUArchState *cpu_env, int dirfd,
     argp = g_new0(char *, argc + 1);
     envp = g_new0(char *, envc + 1);
 
-    for (gp = guest_argp, q = argp; gp; gp += sizeof(abi_ulong), q++) {
+    for (i = 0, q = argp; i < execv_prefix_argc; i++, q++) {
+        *q = execv_prefix_argv[i];
+    }
+    for (gp = guest_argp; gp; gp += sizeof(abi_ulong), q++) {
         if (get_user_ual(addr, gp)) {
             goto execve_efault;
         }
@@ -9109,7 +9113,9 @@ static int do_execv(CPUArchState *cpu_env, int dirfd,
     }
 
     const char *exe = p;
-    if (is_proc_myself(p, "exe")) {
+    if (execv_prefix_argc > 0) {
+        exe = execv_prefix_argv[0];
+    } else if (is_proc_myself(p, "exe")) {
         exe = real_exec_path;
     }
     ret = is_execveat
