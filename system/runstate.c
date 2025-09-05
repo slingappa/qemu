@@ -575,6 +575,8 @@ static int suspend_requested;
 static WakeupReason wakeup_reason;
 static NotifierList powerdown_notifiers =
     NOTIFIER_LIST_INITIALIZER(powerdown_notifiers);
+static NotifierList sysreset_notifiers =
+    NOTIFIER_LIST_INITIALIZER(sysreset_notifiers);
 static NotifierList suspend_notifiers =
     NOTIFIER_LIST_INITIALIZER(suspend_notifiers);
 static NotifierList wakeup_notifiers =
@@ -1004,6 +1006,11 @@ void qemu_register_powerdown_notifier(Notifier *notifier)
     notifier_list_add(&powerdown_notifiers, notifier);
 }
 
+void qemu_register_sysreset_notifier(Notifier *notifier)
+{
+    notifier_list_add(&sysreset_notifiers, notifier);
+}
+
 void qemu_register_shutdown_notifier(Notifier *notifier)
 {
     notifier_list_add(&shutdown_notifiers, notifier);
@@ -1044,6 +1051,7 @@ static bool main_loop_should_exit(int *status)
     }
     request = qemu_reset_requested();
     if (request) {
+	    notifier_list_notify(&sysreset_notifiers, &request);
         pause_all_vcpus();
         qemu_system_reset(request);
         resume_all_vcpus();
