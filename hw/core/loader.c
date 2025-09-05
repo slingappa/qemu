@@ -1028,8 +1028,9 @@ static inline bool rom_order_compare(Rom *rom, Rom *item)
 static void rom_insert(Rom *rom)
 {
     Rom *item;
+    MachineClass *mc = MACHINE_GET_CLASS(qdev_get_machine());
 
-    if (roms_loaded) {
+    if (roms_loaded && !mc->have_rom_reload) {
         hw_error ("ROM images must be loaded at startup\n");
     }
 

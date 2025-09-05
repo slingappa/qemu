@@ -292,6 +292,7 @@ struct MachineClass {
         no_floppy:1,
         no_cdrom:1,
         pci_allow_0_address:1;
+    bool have_rom_reload;
     bool auto_create_sdcard;
     bool is_default;
     const char *default_machine_opts;
