@@ -15,7 +15,8 @@
 #include <vmsbmc.h>
 #include <vmsbmc_env.h>
 
-#define DATA_BUFFER 4096
+#define MAX_BUF_LEN	(4 * 1024)
+#define DATA_BUFFER MAX_BUF_LEN
 #define MAX_CONNECTIONS 10
 #define IR_MASTER_SOCK  "/tmp/master-socket"
 #define IR_SLAVE_SOCK  "/tmp/slave-socket"
@@ -50,7 +51,7 @@ static int connect_ri2c_socket(const char *socket_path)
 /* Function to read the ri2c response */
 static void read_ri2c_response(int sockfd, char *response)
 {
-    char buffer[4096];
+    char buffer[MAX_BUF_LEN];
     ssize_t bytes_read = read(sockfd, buffer, sizeof(buffer) - 1);
 
     if (bytes_read < 0) {
@@ -123,7 +124,7 @@ static int recv_ri2c_cmd(const char *ri2c_socket_path, int qcmd, char *cmd,
                         int clen, char *resp)
 {
     int sockfd = connect_ri2c_socket(ri2c_socket_path);
-    char response[512];
+    char response[MAX_BUF_LEN];
 
     memset(&response, 0, sizeof(response));
 
@@ -142,8 +143,8 @@ int send_ri2c_cmd(char *ri2c_socket_path, int qcmd, char *cmd, int clen,
 {
     int sockfd = connect_ri2c_socket(ri2c_socket_path);
     char *cmd_base64 = NULL;
-    char json_cmd[512];
-    char response[512];
+    char json_cmd[MAX_BUF_LEN];
+    char response[MAX_BUF_LEN];
 
     cmd_base64 = qbase64_encode((uint8_t *)cmd, clen);
 
@@ -194,7 +195,7 @@ static void dump_cmd(const char *fn, int ln, struct vmsbmc_message *msg)
     }
 
     DPRINTF("\nData :\n");
-    for (i = 0; i < sizeof(msg->header.dlen); i++) {
+    for (i = 0; i < msg->header.dlen; i++) {
         printf("0x%02x ", msg->data[i] & 0xFF);
     }
     printf("\n");
@@ -204,7 +205,7 @@ static void dump_cmd(const char *fn, int ln, struct vmsbmc_message *msg)
 int send_msg_on_socket(const char *sock, struct vmsbmc_message *msg)
 {
     int clen;
-    char resp[512];
+    char resp[MAX_BUF_LEN];
 
     dump_cmd(__func__, __LINE__, msg);
 
