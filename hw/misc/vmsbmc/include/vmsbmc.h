@@ -249,6 +249,8 @@ struct vmsbmc_context_ops {
 	enum vmsbmc_error (*update_cpu_info)(void *priv);
 	/** update the latest host DIMM info in the vmsbmc_context_info */
 	enum vmsbmc_error (*update_dimm_info)(void *priv);
+	/** handle the fw_data */
+	enum vmsbmc_error (*fw_data)(void *priv, void *data);
 };
 
 /** VMSBMC host cpu info */
@@ -334,6 +336,36 @@ struct vmsbmc_context_info {
 	struct vmsbmc_cpu_info *cpu_info;
 	vmsbmc_uint32_t num_dimms;
 	struct vmsbmc_dimm_info *dimm_info;
+};
+
+/** VMSBMC FW Types */
+enum vmsbmc_fw_type {
+	/* Zstage */
+	VMSBMC_FW_TYPE_ZSTAGE =  0,
+	VMSBMC_FW_TYPE_MAX
+};
+
+/** VMSBMC FW Op types */
+enum vmsbmc_fw_op {
+	VMSBMC_FW_OP_READ =  0,
+	VMSBMC_FW_OP_WRITE = 1,
+	VMSBMC_FW_OP_MAX
+};
+
+/** VMSBMC FW Message Header */
+struct vmsbmc_fw_header {
+	vmsbmc_uint16_t type;
+	vmsbmc_uint16_t op;
+	vmsbmc_uint32_t chunk_num;
+	vmsbmc_uint32_t total_chunks;
+	vmsbmc_uint16_t resv;
+	vmsbmc_uint16_t data_len;
+};
+
+/** VMSBMC FW Message */
+struct vmsbmc_fw_message {
+	struct vmsbmc_fw_header header;
+	vmsbmc_uint8_t data[];
 };
 
 /**

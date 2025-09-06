@@ -18,6 +18,7 @@ extern struct vmsbmc_command cmd_sysreset_graceful;
 extern struct vmsbmc_command cmd_sysreset;
 extern struct vmsbmc_command cmd_sysshutdown_graceful;
 extern struct vmsbmc_command cmd_sysshutdown;
+extern struct vmsbmc_command cmd_fw_data;
 
 /* Add commands in this table */
 static struct vmsbmc_command *commands_table[] = {
@@ -25,6 +26,7 @@ static struct vmsbmc_command *commands_table[] = {
 	&cmd_dimm_info,
 	&cmd_spec_ver,
 	&cmd_fw_ver,
+	&cmd_fw_data,
 	&cmd_build_id,
 	&cmd_mfc_id,
 	&cmd_dev_id,

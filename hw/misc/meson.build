@@ -59,6 +59,7 @@ specific_ss.add(when: 'CONFIG_VMS_BMC', if_true: files(
   'vmsbmc/lib/vmsbmc_command_dimm_info.c',
   'vmsbmc/lib/vmsbmc_command_spec_ver.c',
   'vmsbmc/lib/vmsbmc_command_fw_ver.c',
+  'vmsbmc/lib/vmsbmc_command_fw_data.c',
   'vmsbmc/lib/vmsbmc_command_build_id.c',
   'vmsbmc/lib/vmsbmc_command_mfc_id.c',
   'vmsbmc/lib/vmsbmc_command_dev_id.c',

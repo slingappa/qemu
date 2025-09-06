@@ -8,7 +8,7 @@
 
 #define IR_VERBOSE 1
 
-#define DEBUG
+//#define DEBUG
 
 #ifdef DEBUG
 #define DPRINTF         vmsbmc_env_printf

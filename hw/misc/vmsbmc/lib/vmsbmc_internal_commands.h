@@ -24,6 +24,7 @@ enum vmsbmc_commands {
 	CMD_CPU_FAULT_REASON,
 	CMD_CPU_INFO,
 	CMD_DIMM_INFO,
+	CMD_FW_DATA,
 	CMD_MAX
 };
 

@@ -124,6 +124,45 @@ static enum vmsbmc_error system_request_func(void *priv,
     return 0;
 }
 
+int fw_fd;
+static enum vmsbmc_error fw_data_func(void *priv,
+                                      void *data)
+{
+	struct vmsbmc_fw_message *fw_msg = (struct vmsbmc_fw_message *)data;
+	MachineState *ms = MACHINE(qdev_get_machine());
+	vmsbmc_uint32_t bytes;
+
+	if(fw_msg->header.type != VMSBMC_FW_TYPE_ZSTAGE) {
+		 EPRINTF("fw data: wrong type: 0x%x \n", fw_msg->header.type);
+		 return VMSBMC_ERR_FAILED;
+	}
+
+	if(fw_msg->header.op != VMSBMC_FW_OP_WRITE) {
+		 EPRINTF("fw data: wrong operation tyoe: 0x%x \n", fw_msg->header.op);
+		 return VMSBMC_ERR_FAILED;
+	}
+
+	if(0 == fw_msg->header.chunk_num) {
+		fw_fd = open(ms->firmware, O_CREAT | O_TRUNC | O_RDWR, 0777);
+		if(-1 == fw_fd) {
+			perror("open: ");
+			return VMSBMC_ERR_FAILED;
+		}
+	}
+
+	bytes = write(fw_fd, &fw_msg->data, fw_msg->header.data_len);
+	if(-1 == bytes) {
+		perror("write: ");
+		return VMSBMC_ERR_FAILED;
+	}
+
+	if(fw_msg->header.total_chunks == fw_msg->header.chunk_num) {
+		close(fw_fd);
+	}
+
+	return 0;
+}
+
 static enum vmsbmc_error update_cpu_dimm_info(struct vmsbmc_context_info *info)
 {
     MachineState *ms = MACHINE(qdev_get_machine());
@@ -216,6 +255,7 @@ static const struct vmsbmc_context_ops ctx_ops = {
     .system_request = &system_request_func,
     .update_cpu_info = &update_cpu_info_func,
     .update_dimm_info = &update_dimm_info_func,
+    .fw_data = &fw_data_func,
 };
 
 static const struct vmsbmc_transport_ops trans_ops = {
