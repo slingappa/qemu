@@ -17,7 +17,7 @@
 #include "hw/core/qdev-properties.h"
 #include "trace.h"
 
-#define DEBUG 1
+// #define DEBUG 1
 #define TYPE_REMOTE_I2C "remote-i2c"
 OBJECT_DECLARE_SIMPLE_TYPE(RemoteI2CState, REMOTE_I2C);
 
@@ -25,13 +25,16 @@ int send_msg_on_socket(const char *sock, void *msg);
 void init_bmc_queues(void *p);
 void remote_i2c_resp_cb(void *opaque, int dlen, char *data);
 
+#define MAX_RX_BUF_SZ		(4 * 1024)
+#define MAX_RESULT_BUF_SZ	1024
+#define MAX_RESULT_BUF_OFFSET	(MAX_RX_BUF_SZ - MAX_RESULT_BUF_SZ)
 struct RemoteI2CState {
     I2CSlave parent_obj;
     I2CBus *bus;
     QEMUBH *bh;
     int rx_len;
     int rx_pos;
-    uint8_t rx_buf[512];
+    uint8_t rx_buf[MAX_RX_BUF_SZ];
     char *tsocket;
     int node_id;
 };
@@ -49,10 +52,16 @@ void remote_i2c_resp_cb(void *opaque, int dlen, char *data)
     I2CSlave *i2c = I2C_SLAVE(s);
 
     trace_remote_i2c_resp(i2c->address, dlen);
+#ifdef DEBUG
+    printf(" remote_i2c_resp_cb: dlen: %d \n", dlen);
+    for (int i = 0; i < dlen; i++)
+	    printf("%d: 0x02%x ", i+ MAX_RESULT_BUF_OFFSET, data[i]);
+    printf("\n");
+#endif
 
-    memcpy((char *)s->rx_buf + 64, data, dlen);
+    memcpy((char *)s->rx_buf +  MAX_RESULT_BUF_OFFSET, data, dlen);
 }
-char zeroes[64];
+char zeroes[MAX_RESULT_BUF_SZ];
 
 static void remote_i2c_bh(void *opaque)
 {
@@ -62,9 +71,9 @@ static void remote_i2c_bh(void *opaque)
 
     trace_remote_i2c_bh(i2c->address, s->rx_pos);
 
-    memcpy((char *)s->rx_buf + 64, &zeroes, sizeof(zeroes));
-    send_msg_on_socket(s->tsocket, (char *)s->rx_buf);
-    memcpy((char *)s->rx_buf, &zeroes, sizeof(zeroes));
+    memset((char *)s->rx_buf + MAX_RESULT_BUF_OFFSET, 0, MAX_RESULT_BUF_SZ);
+    send_msg_on_socket(s->tsocket, (char *)&s->rx_buf[s->rx_pos - s->rx_len]);
+    memset((char *)s->rx_buf, 0, MAX_RESULT_BUF_OFFSET);
 }
 
 static void remote_i2c_realize(DeviceState *dev, Error **errp)
@@ -121,10 +130,13 @@ static uint8_t remote_i2c_recv(I2CSlave *i2c)
 {
     char data;
     RemoteI2CState *s = REMOTE_I2C(i2c);
+    /* rx_pos is only the offset from result base, so add it */
+    int pos = MAX_RESULT_BUF_OFFSET + s->rx_pos;
 
-    assert(s->rx_pos < sizeof(s->rx_buf));
-    data = s->rx_buf[s->rx_pos++];
-    trace_remote_i2c_tx_data(i2c->address, (s->rx_pos - 1), data);
+    assert(pos < sizeof(s->rx_buf));
+    data = s->rx_buf[pos];
+    trace_remote_i2c_tx_data(i2c->address, pos , data);
+    s->rx_pos++;
 
     return data;
 
@@ -133,7 +145,6 @@ static uint8_t remote_i2c_recv(I2CSlave *i2c)
 static int remote_i2c_send(I2CSlave *i2c, uint8_t data)
 {
     RemoteI2CState *s = REMOTE_I2C(i2c);
-
 
     if (s->rx_pos == -1) {
         s->rx_pos = data;
