@@ -21,10 +21,12 @@
 #define IR_MASTER_SOCK  "/tmp/master-socket"
 #define IR_SLAVE_SOCK  "/tmp/slave-socket"
 #define SERVER_LISTEN_BACKLOG 10
+#define MAX_RETRIES	(16)
 
 static int connect_ri2c_socket(const char *socket_path)
 {
-    int sockfd;
+    int sockfd = -1;
+    int retries = MAX_RETRIES;
     struct sockaddr_un addr;
 
     sockfd = socket(AF_UNIX, SOCK_STREAM, 0);
@@ -38,9 +40,16 @@ static int connect_ri2c_socket(const char *socket_path)
     strncpy(addr.sun_path, socket_path, sizeof(addr.sun_path) - 1);
 
     /* Connect to the ri2c socket */
-    while (connect(sockfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-        EPRINTF("connect_ri2c_socket: connect err, retrying: %s\r", socket_path);
-        sleep(1);
+    while (connect(sockfd, (struct sockaddr *)&addr, sizeof(addr)) < 0 &&
+        retries--) {
+
+        EPRINTF("connect_ri2c_socket: connect err, retrying: %s, retries: %d \r",
+            socket_path, retries);
+        if(retries <= 0) {
+            EPRINTF("connect_ri2c_socket: connection error, giving up.. \r");
+            return -1;
+        }
+        usleep(1000);
     }
 
     DPRINTF("connect_ri2c_socket: connected : %s\n", socket_path);
@@ -146,6 +155,10 @@ int send_ri2c_cmd(char *ri2c_socket_path, int qcmd, char *cmd, int clen,
     char json_cmd[MAX_BUF_LEN];
     char response[MAX_BUF_LEN];
 
+    if (sockfd < 0) {
+        EPRINTF("send_ri2c_cmd: NOT Sending ri2c command: %d\n", qcmd);
+        return -1;
+    }
     cmd_base64 = qbase64_encode((uint8_t *)cmd, clen);
 
     if (cmd_base64 == NULL) {
