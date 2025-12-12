@@ -14,13 +14,17 @@ static enum vmsbmc_error handle_b2p_fw_ver(struct vmsbmc_context *cntx,
 			const struct vmsbmc_message *req_msg,
 			struct vmsbmc_command_return *ret)
 {
-	struct vmsbmc_context_info *info = cntx->info;
+	const struct vmsbmc_context_ops *ops = cntx->ops;
+	void *ops_priv = cntx->ops_priv;
+	struct vmsbmc_fwver_req *fw_msg = (struct vmsbmc_fwver_req *)req_msg->data;
+        enum vmsbmc_error rc;
+
+	rc = ops->fw_version(ops_priv, fw_msg);
+	if (rc <= 0)
+		return rc;
 
 	ret->out_data_len = 4;
-	ret->out_data[0] = info->fw_ver[0];
-	ret->out_data[1] = info->fw_ver[1];
-	ret->out_data[2] = info->fw_ver[2];
-	ret->out_data[3] = info->fw_ver[3];
+	*((vmsbmc_int32_t *) ret->out_data) = rc;
 
 	return VMSBMC_SUCCESS;
 }

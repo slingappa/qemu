@@ -4,7 +4,6 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <stdio.h>
-#include "qemu/osdep.h"
 #include "qapi/error.h"
 #include "qemu/base64.h"
 #include "qemu/timer.h"
@@ -18,13 +17,29 @@
 #include "hw/misc/vmsbmc/include/vmsbmc.h"
 #include "hw/misc/vmsbmc/include/vmsbmc_env.h"
 #include "qemu/target-info.h"
+#include "qemu/error-report.h"
+
+#define ZSTAGE_IMG_MAGIC  (0x6774737a)	/* "zstg" */
+
+struct zstage_img_header_s {
+	vmsbmc_uint32_t jump_insn;
+	vmsbmc_uint32_t magic;
+	vmsbmc_uint32_t version;
+	vmsbmc_uint32_t reserved1;
+	vmsbmc_uint64_t image_run_addr;
+	vmsbmc_uint64_t image_size;
+
+	/*
+	 * There are other fields as well afterwards, but interest is only in
+	 * initial few fields. Hence rest all are not being added here.
+	 */
+};
 
 QemuThread bmc_stid, bmc_ptid;
 
 static struct vmsbmc_trans_priv *vmsbmc_trans_privs[16];
 
 static struct vmsbmc_context_info ctx_info = {
-    .fw_ver = { FW_VER_ID0, FW_VER_ID1, FW_VER_ID2, FW_VER_ID3 },
     .build_id = { FW_BUILD_ID0, FW_BUILD_ID1, FW_BUILD_ID2, FW_BUILD_ID3 },
     .mfc_id = { MFC_MINOR, MFC_MAJOR },
     .dev_id = { DEVID_MINOR, DEVID_MAJOR },
@@ -163,6 +178,32 @@ static enum vmsbmc_error fw_data_func(void *priv,
 	return 0;
 }
 
+static vmsbmc_uint32_t fw_version_func(void *priv,
+                                      void *req)
+{
+	MachineState *ms = MACHINE(qdev_get_machine());
+	uint8_t *data;
+	gsize size;
+	g_autoptr(GError) gerr = NULL;
+	struct zstage_img_header_s *img_p;
+
+	if (!ms->firmware) {
+		return 0;
+	}
+
+	if (!g_file_get_contents(ms->firmware, (gchar **)&data, &size, &gerr)) {
+		error_report("firmware file: '%s': read error %s", ms->firmware,
+			     gerr->message);
+		return -1;
+	}
+
+	img_p = (struct zstage_img_header_s *)(data);
+	if (img_p->magic != ZSTAGE_IMG_MAGIC) {
+		return 0;
+	}
+	return img_p->version;
+}
+
 static enum vmsbmc_error update_cpu_dimm_info(struct vmsbmc_context_info *info)
 {
     MachineState *ms = MACHINE(qdev_get_machine());
@@ -256,6 +297,7 @@ static const struct vmsbmc_context_ops ctx_ops = {
     .update_cpu_info = &update_cpu_info_func,
     .update_dimm_info = &update_dimm_info_func,
     .fw_data = &fw_data_func,
+    .fw_version = &fw_version_func,
 };
 
 static const struct vmsbmc_transport_ops trans_ops = {

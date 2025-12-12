@@ -251,6 +251,8 @@ struct vmsbmc_context_ops {
 	enum vmsbmc_error (*update_dimm_info)(void *priv);
 	/** handle the fw_data */
 	enum vmsbmc_error (*fw_data)(void *priv, void *data);
+	/** handle the fw_version */
+	vmsbmc_uint32_t (*fw_version)(void *priv, void *data);
 };
 
 /** VMSBMC host cpu info */
@@ -328,7 +330,6 @@ struct vmsbmc_dimm_info {
 
 /** VMSBMC context info, Implementation specific info */
 struct vmsbmc_context_info {
-	vmsbmc_uint8_t fw_ver[4];
 	vmsbmc_uint8_t build_id[4];
 	vmsbmc_uint8_t mfc_id[2];
 	vmsbmc_uint8_t dev_id[2];
