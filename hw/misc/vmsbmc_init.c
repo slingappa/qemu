@@ -16,24 +16,10 @@
 #include "hw/misc/riscv_rpmi.h"
 #include "hw/misc/vmsbmc/include/vmsbmc.h"
 #include "hw/misc/vmsbmc/include/vmsbmc_env.h"
+#include "hw/misc/vmsauth/inc/vmsauth.h"
+#include "hw/misc/vmsauth/lib/inc/authinfo.h"
 #include "qemu/target-info.h"
 #include "qemu/error-report.h"
-
-#define ZSTAGE_IMG_MAGIC  (0x6774737a)	/* "zstg" */
-
-struct zstage_img_header_s {
-	vmsbmc_uint32_t jump_insn;
-	vmsbmc_uint32_t magic;
-	vmsbmc_uint32_t version;
-	vmsbmc_uint32_t reserved1;
-	vmsbmc_uint64_t image_run_addr;
-	vmsbmc_uint64_t image_size;
-
-	/*
-	 * There are other fields as well afterwards, but interest is only in
-	 * initial few fields. Hence rest all are not being added here.
-	 */
-};
 
 QemuThread bmc_stid, bmc_ptid;
 
@@ -139,40 +125,97 @@ static enum vmsbmc_error system_request_func(void *priv,
     return 0;
 }
 
-int fw_fd;
+#define TMP_FW_FILE	"/tmp/vmsbmc_fw_file.bin"
 static enum vmsbmc_error fw_data_func(void *priv,
                                       void *data)
 {
 	struct vmsbmc_fw_message *fw_msg = (struct vmsbmc_fw_message *)data;
 	MachineState *ms = MACHINE(qdev_get_machine());
-	vmsbmc_uint32_t bytes;
+	MachineClass *mc = MACHINE_CLASS(object_get_class(qdev_get_machine()));
+	vmsbmc_uint32_t bytes, fd_flags;
+	vmsbmc_uint32_t fw_fd;
+
+	if (!mc->allow_rom_fw_update) {
+		return VMSBMC_ERR_FAILED;
+	}
 
 	if(fw_msg->header.type != VMSBMC_FW_TYPE_ZSTAGE) {
-		 EPRINTF("fw data: wrong type: 0x%x \n", fw_msg->header.type);
-		 return VMSBMC_ERR_FAILED;
+		EPRINTF("fw data: wrong type: 0x%x \n", fw_msg->header.type);
+		return VMSBMC_ERR_FAILED;
 	}
 
 	if(fw_msg->header.op != VMSBMC_FW_OP_WRITE) {
-		 EPRINTF("fw data: wrong operation tyoe: 0x%x \n", fw_msg->header.op);
-		 return VMSBMC_ERR_FAILED;
+		EPRINTF("fw data: wrong operation type: 0x%x \n", fw_msg->header.op);
+		return VMSBMC_ERR_FAILED;
 	}
 
+	/* Truncate temp fw if its first chunk being written */
+	fd_flags = O_RDWR | O_APPEND;
 	if(0 == fw_msg->header.chunk_num) {
-		fw_fd = open(ms->firmware, O_CREAT | O_TRUNC | O_RDWR, 0777);
-		if(-1 == fw_fd) {
-			perror("open: ");
-			return VMSBMC_ERR_FAILED;
-		}
+		fd_flags |= O_CREAT | O_TRUNC;
+	}
+
+	fw_fd = open(TMP_FW_FILE, fd_flags, 0777);
+	if(-1 == fw_fd) {
+		error_report("fw data: %s: file open error\n", TMP_FW_FILE);
+		return VMSBMC_ERR_FAILED;
 	}
 
 	bytes = write(fw_fd, &fw_msg->data, fw_msg->header.data_len);
 	if(-1 == bytes) {
-		perror("write: ");
+		error_report("fw data: %s: file write error\n", TMP_FW_FILE);
 		return VMSBMC_ERR_FAILED;
 	}
 
+	close(fw_fd);
+
+	/* Last chunk data is recieved, authenticate the FW and commit it */
 	if(fw_msg->header.total_chunks == fw_msg->header.chunk_num) {
-		close(fw_fd);
+
+		g_autoptr(GError) gerr = NULL;
+		vmsbmc_uint8_t *fw_data;
+		gsize size;
+		vmsbmc_uint32_t status;
+		vmsbmc_uint32_t ms_fw_fd;
+
+
+		/* get temp fw contents */
+		if (!g_file_get_contents(TMP_FW_FILE, (gchar **)&fw_data, &size,
+					 &gerr)) {
+			error_report("fw data: firmware file: '%s': read error %s",
+				     TMP_FW_FILE, gerr->message);
+			return VMSBMC_ERR_FAILED;
+		}
+
+		/* authenticate temp fw contents */
+		status = authenticate_zstage_firmware(ms, fw_data, size);
+		if (status == -1) {
+			error_report("fw data: Image type mismatch");
+			return VMSBMC_ERR_FAILED;
+		} else if (status) {
+			error_report("fw data: Authetication failure");
+			return VMSBMC_ERR_FAILED;
+		}
+
+		/* commit authenticated temp fw contents to the actual firmware file */
+		ms_fw_fd = open(ms->firmware, O_TRUNC | O_RDWR, 0777);
+		if(-1 == ms_fw_fd) {
+			perror("open: ");
+			return VMSBMC_ERR_FAILED;
+		}
+
+		bytes = write(ms_fw_fd, fw_data, size);
+		if(-1 == bytes) {
+			perror("write: ");
+			return VMSBMC_ERR_FAILED;
+		}
+
+		close(ms_fw_fd);
+		/* mark the commited fw for update */
+		mc->update_rom_fw = true;
+
+		/* Initiate the reset */
+		qemu_system_reset_request(SHUTDOWN_CAUSE_GUEST_RESET);
 	}
 
 	return 0;

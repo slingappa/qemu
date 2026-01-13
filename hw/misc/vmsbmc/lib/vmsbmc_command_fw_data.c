@@ -23,8 +23,9 @@ static enum vmsbmc_error handle_b2p_fw_data(struct vmsbmc_context *cntx,
 	ret->out_data_len = 0;
 
 	rc = ops->fw_data(ops_priv, fw_msg);
-	if (rc)
-		return rc;
+
+	ret->out_data_len = 4;
+	*((vmsbmc_int32_t *) ret->out_data) = rc;
 
 	return VMSBMC_SUCCESS;
 }
