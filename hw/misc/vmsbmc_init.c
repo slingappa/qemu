@@ -125,6 +125,43 @@ static enum vmsbmc_error system_request_func(void *priv,
     return 0;
 }
 
+static vmsbmc_uint32_t get_fw_file_version(const char *filename)
+{
+	uint8_t *data;
+	gsize size;
+	g_autoptr(GError) gerr = NULL;
+	struct zstage_img_header_s *img_p;
+
+	if (!filename) {
+		return -1;
+	}
+
+	if (!g_file_get_contents(filename, (gchar **)&data, &size, &gerr)) {
+		error_report("firmware file: '%s': read error %s", filename,
+			     gerr->message);
+		return -1;
+	}
+
+	img_p = (struct zstage_img_header_s *)(data);
+	if (img_p->magic != ZSTAGE_IMG_MAGIC) {
+		return 0;
+	}
+	return img_p->version;
+
+}
+
+static vmsbmc_uint32_t fw_version_func(void *priv,
+                                      void *req)
+{
+	MachineState *ms = MACHINE(qdev_get_machine());
+
+	if (!ms->firmware) {
+		return 0;
+	}
+
+	return get_fw_file_version(ms->firmware);
+}
+
 #define TMP_FW_FILE	"/tmp/vmsbmc_fw_file.bin"
 static enum vmsbmc_error fw_data_func(void *priv,
                                       void *data)
@@ -176,14 +213,22 @@ static enum vmsbmc_error fw_data_func(void *priv,
 		vmsbmc_uint8_t *fw_data;
 		gsize size;
 		vmsbmc_uint32_t status;
-		vmsbmc_uint32_t ms_fw_fd;
-
+		vmsbmc_uint32_t ms_fw_fd, ver_cur, ver_new;
 
 		/* get temp fw contents */
 		if (!g_file_get_contents(TMP_FW_FILE, (gchar **)&fw_data, &size,
 					 &gerr)) {
 			error_report("fw data: firmware file: '%s': read error %s",
 				     TMP_FW_FILE, gerr->message);
+			return VMSBMC_ERR_FAILED;
+		}
+
+		/* Validate fw version */
+		ver_new = get_fw_file_version(TMP_FW_FILE);
+		ver_cur = get_fw_file_version(ms->firmware);
+		if(ver_new <= ver_cur) {
+			error_report("fw data: Image version error: new: %x, old: %x \n",
+				     ver_new, ver_cur);
 			return VMSBMC_ERR_FAILED;
 		}
 
@@ -219,32 +264,6 @@ static enum vmsbmc_error fw_data_func(void *priv,
 	}
 
 	return 0;
-}
-
-static vmsbmc_uint32_t fw_version_func(void *priv,
-                                      void *req)
-{
-	MachineState *ms = MACHINE(qdev_get_machine());
-	uint8_t *data;
-	gsize size;
-	g_autoptr(GError) gerr = NULL;
-	struct zstage_img_header_s *img_p;
-
-	if (!ms->firmware) {
-		return 0;
-	}
-
-	if (!g_file_get_contents(ms->firmware, (gchar **)&data, &size, &gerr)) {
-		error_report("firmware file: '%s': read error %s", ms->firmware,
-			     gerr->message);
-		return -1;
-	}
-
-	img_p = (struct zstage_img_header_s *)(data);
-	if (img_p->magic != ZSTAGE_IMG_MAGIC) {
-		return 0;
-	}
-	return img_p->version;
 }
 
 static enum vmsbmc_error update_cpu_dimm_info(struct vmsbmc_context_info *info)
