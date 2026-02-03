@@ -164,6 +164,7 @@ typedef enum {
     rv_codec_cmop_ss,
     rv_codec_mop_r,
     rv_codec_mop_rr,
+    rv_codec_bi,
 } rv_codec;
 
 /* structures */
@@ -293,5 +294,6 @@ typedef struct {
 #define rv_fmt_cmop                   "O.i"
 #define rv_fmt_mop_r                  "O.i\t0,1"
 #define rv_fmt_mop_rr                 "O.i\t0,1,2"
+#define rv_fmt_rs1_imm1_offset        "O\t1,j,o"
 
 #endif /* DISAS_RISCV_H */

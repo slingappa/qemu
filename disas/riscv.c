@@ -623,6 +623,12 @@ static uint32_t operand_imml(rv_inst inst)
     return extract32(inst, 20, 6);
 }
 
+static int32_t operand_bi(rv_inst inst)
+{
+    uint32_t cimm = extract32(inst, 20, 5);
+    return cimm == 0 ? -1 : cimm;
+}
+
 static uint32_t calculate_stack_adj(rv_isa isa, uint32_t rlist, uint32_t spimm)
 {
     int xlen_bytes_log2 = isa == rv64 ? 3 : 2;
@@ -2506,6 +2512,8 @@ static const rv_opcode_data *decode_inst_opcode(rv_decode *dec, rv_isa isa)
             switch ((inst >> 12) & 0b111) {
             case 0: return &op_beq;
             case 1: return &op_bne;
+            case 2: return &op_beqi;
+            case 3: return &op_bnei;
             case 4: return &op_blt;
             case 5: return &op_bge;
             case 6: return &op_bltu;
@@ -3136,6 +3144,11 @@ static void decode_inst_operands(rv_decode *dec, rv_isa isa,
         dec->rs1 = operand_rs1(inst);
         dec->rs2 = operand_rs2(inst);
         dec->imm = operand_mop_rr_imm(inst);
+        break;
+    case rv_codec_bi:
+        dec->rs1 = operand_rs1(inst);
+        dec->imm = operand_sbimm12(inst);
+        dec->imm1 = operand_bi(inst);
         break;
     default:
         g_assert_not_reached();
