@@ -146,12 +146,11 @@ static vmsbmc_uint32_t get_fw_file_version(const char *filename)
 	if (img_p->magic != ZSTAGE_IMG_MAGIC) {
 		return 0;
 	}
-	return img_p->version;
 
+	return img_p->version;
 }
 
-static vmsbmc_uint32_t fw_version_func(void *priv,
-                                      void *req)
+static vmsbmc_uint32_t fw_version_func(void *priv, void *req)
 {
 	MachineState *ms = MACHINE(qdev_get_machine());
 
@@ -163,8 +162,7 @@ static vmsbmc_uint32_t fw_version_func(void *priv,
 }
 
 #define TMP_FW_FILE	"/tmp/vmsbmc_fw_file.bin"
-static enum vmsbmc_error fw_data_func(void *priv,
-                                      void *data)
+static enum vmsbmc_error fw_data_func(void *priv, void *data)
 {
 	struct vmsbmc_fw_message *fw_msg = (struct vmsbmc_fw_message *)data;
 	MachineState *ms = MACHINE(qdev_get_machine());
@@ -206,14 +204,14 @@ static enum vmsbmc_error fw_data_func(void *priv,
 
 	close(fw_fd);
 
-	/* Last chunk data is recieved, authenticate the FW and commit it */
-	if(fw_msg->header.total_chunks == fw_msg->header.chunk_num) {
-
+	/* Last chunk data received, authenticate the FW and commit it */
+	if (fw_msg->header.total_chunks == fw_msg->header.chunk_num) {
 		g_autoptr(GError) gerr = NULL;
 		vmsbmc_uint8_t *fw_data;
 		gsize size;
 		vmsbmc_uint32_t status;
 		vmsbmc_uint32_t ms_fw_fd, ver_cur, ver_new;
+		struct zstage_img_header_s *img_p;
 
 		/* get temp fw contents */
 		if (!g_file_get_contents(TMP_FW_FILE, (gchar **)&fw_data, &size,
@@ -223,10 +221,17 @@ static enum vmsbmc_error fw_data_func(void *priv,
 			return VMSBMC_ERR_FAILED;
 		}
 
+		/* Ensure temp fw is a zStage fw */
+		img_p = (struct zstage_img_header_s *)(fw_data);
+		if (img_p->magic != ZSTAGE_IMG_MAGIC) {
+			error_report("fw data: Not a zStage image");
+			return VMSBMC_ERR_FAILED;
+		}
+
 		/* Validate fw version */
-		ver_new = get_fw_file_version(TMP_FW_FILE);
+		ver_new = img_p->version;
 		ver_cur = get_fw_file_version(ms->firmware);
-		if(ver_new <= ver_cur) {
+		if (ver_new <= ver_cur) {
 			error_report("fw data: Image version error: new: %x, old: %x \n",
 				     ver_new, ver_cur);
 			return VMSBMC_ERR_FAILED;
@@ -238,24 +243,25 @@ static enum vmsbmc_error fw_data_func(void *priv,
 			error_report("fw data: Image type mismatch");
 			return VMSBMC_ERR_FAILED;
 		} else if (status) {
-			error_report("fw data: Authetication failure");
+			error_report("fw data: Authentication failure");
 			return VMSBMC_ERR_FAILED;
 		}
 
 		/* commit authenticated temp fw contents to the actual firmware file */
 		ms_fw_fd = open(ms->firmware, O_TRUNC | O_RDWR, 0777);
-		if(-1 == ms_fw_fd) {
+		if (-1 == ms_fw_fd) {
 			perror("open: ");
 			return VMSBMC_ERR_FAILED;
 		}
 
 		bytes = write(ms_fw_fd, fw_data, size);
-		if(-1 == bytes) {
+		if (-1 == bytes) {
 			perror("write: ");
 			return VMSBMC_ERR_FAILED;
 		}
 
 		close(ms_fw_fd);
+
 		/* mark the commited fw for update */
 		mc->update_rom_fw = true;
 
