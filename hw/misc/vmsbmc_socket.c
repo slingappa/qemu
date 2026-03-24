@@ -201,17 +201,17 @@ static void dump_cmd(const char *fn, int ln, struct vmsbmc_message *msg)
     char *ptr = (char *)msg;
     int i;
 
-    DPRINTF("Message at %s:%d:\n", fn, ln);
-    DPRINTF("Header : id: %x, dlen: %x\n", msg->header.id, msg->header.dlen);
+    printf("%s: Header : id: %x, tag: %x, dlen: %x\n",
+			fn, msg->header.id, msg->header.tag, msg->header.dlen);
     for (i = 0; i < sizeof(msg->header); i++) {
         printf("0x%02x ", ptr[i] & 0xFF);
     }
-
-    DPRINTF("\nData :\n");
+    printf("\nData :\n");
     for (i = 0; i < msg->header.dlen; i++) {
         printf("0x%02x ", msg->data[i] & 0xFF);
     }
     printf("\n");
+
 #endif
 }
 
@@ -220,7 +220,7 @@ int send_msg_on_socket(const char *sock, struct vmsbmc_message *msg)
     int clen;
     char resp[MAX_BUF_LEN];
 
-    dump_cmd(__func__, __LINE__, msg);
+    dump_cmd("\nTX_DATA", __LINE__, msg);
 
     clen = sizeof(struct vmsbmc_message_header) + msg->header.dlen;
     /* send the data over the wire*/
@@ -246,7 +246,7 @@ void vmbmc_append_q_message(struct vmsbmc_trans_priv *trans_priv, void *msg)
 
     decode_b2p_packet(msg, (void **)&cresp);
 
-    dump_cmd(__func__, __LINE__, cresp);
+    dump_cmd("\nRX_DATA", __LINE__, cresp);
 
     if (cresp) {
 
