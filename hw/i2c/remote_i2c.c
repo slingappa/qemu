@@ -19,6 +19,12 @@
 #include "trace.h"
 
 //#define DEBUG 1
+#ifdef DEBUG
+#define DPRINTF         printf
+#else
+#define DPRINTF(msg...)
+#endif
+
 #define TYPE_REMOTE_I2C "remote-i2c"
 OBJECT_DECLARE_SIMPLE_TYPE(RemoteI2CState, REMOTE_I2C);
 
@@ -56,10 +62,10 @@ void remote_i2c_resp_cb(void *opaque, int dlen, char *data)
 
     trace_remote_i2c_resp(i2c->address, dlen);
 #ifdef DEBUG
-    printf(" remote_i2c_resp_cb: dlen: %d \n", dlen);
+    DPRINTF(" remote_i2c_resp_cb: dlen: %d \n", dlen);
     for (int i = 0; i < dlen; i++)
-	    printf("%d: 0x02%x ", i+ MAX_RESULT_BUF_OFFSET, data[i]);
-    printf("\n");
+	    DPRINTF("%d: 0x02%x ", i+ MAX_RESULT_BUF_OFFSET, data[i]);
+    DPRINTF("\n");
 #endif
 
     memcpy((char *)s->rx_buf +  MAX_RESULT_BUF_OFFSET, data, dlen);
@@ -130,16 +136,16 @@ static int remote_i2c_event(I2CSlave *i2c, enum i2c_event event)
                 s->tx_pos = s->rx_pos;
                 s->tx_len = s->rx_len;
 #ifdef DEBUG
-                printf("Copied %d bytes to tx_buf: ", s->rx_len);
+                DPRINTF("Copied %d bytes to tx_buf: ", s->rx_len);
                 for (int i = 0; i < s->rx_len && i < 32; i++) {
-                    printf("%02x ", s->tx_buf[i]);
+                    DPRINTF("%02x ", s->tx_buf[i]);
                 }
-                printf("\n");
+                DPRINTF("\n");
 #endif
                 /* process data */
                 qemu_bh_schedule(s->bh);
             } else {
-                printf("ERROR: %s:%d: Invalid buffer state - rx_pos: %d, rx_len: %d\n",
+                DPRINTF("ERROR: %s:%d: Invalid buffer state - rx_pos: %d, rx_len: %d\n",
                        __func__, __LINE__, s->rx_pos, s->rx_len);
             }
         }
