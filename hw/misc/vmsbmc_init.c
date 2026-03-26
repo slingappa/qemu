@@ -207,8 +207,8 @@ static enum vmsbmc_error fw_data_func(void *priv, void *data)
 	DPRINTF("fw data: chunks: 0x%x, curr_chunk: 0x%x \n",
 			fw_msg->header.total_chunks, fw_msg->header.chunk_num);
 
-	/* Last chunk data recieved, authenticate the FW and commit it */
-	if((fw_msg->header.total_chunks - 1) >= fw_msg->header.chunk_num) {
+	/* Last chunk data received, authenticate the FW and commit it */
+	if((fw_msg->header.total_chunks - 1)  <= fw_msg->header.chunk_num) {
 		g_autoptr(GError) gerr = NULL;
 		vmsbmc_uint8_t *fw_data;
 		gsize size;
