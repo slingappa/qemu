@@ -55,6 +55,7 @@ specific_ss.add(when: 'CONFIG_VMS_BMC', if_true: files(
   'vmsbmc_queues.c',
   'vmsbmc_socket.c',
   'vmsbmc/lib/vmsbmc_commands.c',
+  'vmsbmc/lib/vmsbmc_command_logging.c',
   'vmsbmc/lib/vmsbmc_command_cpu_info.c',
   'vmsbmc/lib/vmsbmc_command_dimm_info.c',
   'vmsbmc/lib/vmsbmc_command_spec_ver.c',

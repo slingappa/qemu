@@ -13,6 +13,9 @@ TARGET ?= native
 # Log level [RELEASE(default), DEBUG, DEBUG_ALL]
 VMSBMC_LOG ?= RELEASE
 
+VERSION := $(shell git rev-parse --short HEAD)
+DATE    := $(shell date +%Y-%m-%d)
+
 # Readlink -f requires GNU readlink
 ifeq ($(shell uname -s),Darwin)
 READLINK ?= greadlink
@@ -65,16 +68,19 @@ CC		=	clang
 AR		=	llvm-ar
 LD		=	ld.lld
 OBJCOPY		=	llvm-objcopy
+AS 		= 	clang
 else
 # Setup compilation commands
 ifdef CROSS_COMPILE
 CC		=	$(CROSS_COMPILE)gcc
 AR		=	$(CROSS_COMPILE)ar
 LD		=	$(CROSS_COMPILE)ld
+AS		=	$(CROSS_COMPILE)as
 else
 CC		?=	gcc
 AR		?=	ar
 LD		?=	ld
+AS		?=	as
 endif
 endif
 CPP		=	$(CC) -E
@@ -94,6 +100,8 @@ include $(test-object-mks)
 lib-objs-path-y=$(foreach obj,$(lib-objs-y),$(build_dir)/lib/$(obj))
 test-elfs-path-y=$(foreach elf,$(test-elfs-y),$(build_dir)/test/$(elf).elf)
 test-all-objs-path-y = $(foreach elf,$(test-elfs-y),$(foreach obj,$($(elf)-objs-y),$(build_dir)/$(obj)))
+
+ver-obj-path = $(build_dir)/verdata.o
 
 # Setup list of deps files for objects
 deps-y=$(lib-objs-path-y:.o=.dep)
@@ -173,6 +181,9 @@ inst_docs =  $(CMD_PREFIX)mkdir -p $(1); \
 	     cp $(3) $(1)/vmsbmc_refmanual.pdf; \
 	     fi \
 	     fi
+compile_ver = $(CMD_PREFIX)mkdir -p `dirname $(1)`; \
+	      printf 'const char meta[] = "version=%s-%s";\n' "$(VERSION)" "$(DATE)" \
+	    | $(CC) -x c - -c -o $(1)
 
 blobs-y = $(build_dir)/libvmsbmc.a
 blobs-$(VMSBMC_TEST) += $(test-elfs-path-y)
@@ -201,7 +212,7 @@ printdetails:
 $(build_dir)/%.elf: $(build_dir)/%.o $(test-all-objs-path-y) $(build_dir)/libvmsbmc.a
 	$(call compile_elf,$@,$<,$(foreach obj,$($(*F)-objs-y),$(build_dir)/$(obj)),$($(*F)-cflags-y))
 
-$(build_dir)/libvmsbmc.a: $(lib-objs-path-y)
+$(build_dir)/libvmsbmc.a: $(lib-objs-path-y) $(ver-obj-path)
 	$(call compile_ar,$@,$^)
 
 $(build_dir)/%.dep: $(src_dir)/%.c
@@ -209,6 +220,9 @@ $(build_dir)/%.dep: $(src_dir)/%.c
 
 $(build_dir)/%.o: $(src_dir)/%.c
 	$(call compile_cc,$@,$<)
+
+$(ver-obj-path):
+	$(call compile_ver,$@)
 
 # Dependency files should only be included after default Makefile rules
 # They should not be included for any "xxxconfig" or "xxxclean" rule

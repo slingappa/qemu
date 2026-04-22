@@ -60,7 +60,7 @@ struct vmsbmc_queue {
          int front, rear, size;
          unsigned capacity;
          unsigned item_sz;
-         vmsbmc_bool_t lock;
+         void *lock;
          void *array;
 };
 
@@ -81,6 +81,8 @@ int send_msg_on_socket(const char *sock, struct vmsbmc_message *msg);
 int send_ri2c_cmd(char *ri2c_socket_path, int qcmd, char *cmd_base64, int clen,
                  char *resp, int get_resp);
 int vmsbmc_queue_enqueue(struct vmsbmc_queue *queue, void *item, int items);
+int vmsbmc_queue_enqueue_drop_oldest(struct vmsbmc_queue *queue, void *item,
+                                     int items);
 int vmsbmc_queue_isempty(struct vmsbmc_queue *queue);
 int vmsbmc_queue_isfull(struct vmsbmc_queue *queue);
 struct vmsbmc_queue *vmsbmc_create_queue(unsigned qid, unsigned capacity,
@@ -101,5 +103,7 @@ void vmbmc_append_q_message(struct vmsbmc_trans_priv *trans_priv,
                             void *msg);
 void vmsbmc_context_process_b2p_ack(struct vmsbmc_trans_priv *trans_priv);
 void *vmsbmc_queue_dequeue(struct vmsbmc_queue *queue);
+int vmsbmc_queue_dequeue_copy(struct vmsbmc_queue *queue, void *item,
+                              vmsbmc_bool_t keep_last);
 
 #endif // __VMSBMC_INIT_H

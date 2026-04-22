@@ -249,6 +249,10 @@ struct vmsbmc_context_ops {
 	enum vmsbmc_error (*update_cpu_info)(void *priv);
 	/** update the latest host DIMM info in the vmsbmc_context_info */
 	enum vmsbmc_error (*update_dimm_info)(void *priv);
+    /** update the latest host LOGGING info in the vmsbmc_context_info */
+    enum vmsbmc_error (*update_logging_info)(void *priv, void *data);
+    /** get the next host LOGGING info entry */
+    enum vmsbmc_error (*get_logging_info)(void *priv, void *data);
 	/** handle the fw_data */
 	enum vmsbmc_error (*fw_data)(void *priv, void *data);
 	/** handle the fw_version */
@@ -328,6 +332,15 @@ struct vmsbmc_dimm_info {
 	vmsbmc_uint8_t grp_attrs;
 };
 
+/** VMSBMC logging info */
+struct vmsbmc_logging_info {
+   /** status  */
+   vmsbmc_uint32_t type;
+   vmsbmc_uint32_t len;
+   vmsbmc_uint32_t data[3];
+   vmsbmc_uint32_t tag;
+};
+
 /** VMSBMC context info, Implementation specific info */
 struct vmsbmc_context_info {
 	vmsbmc_uint8_t build_id[4];
@@ -337,6 +350,7 @@ struct vmsbmc_context_info {
 	struct vmsbmc_cpu_info *cpu_info;
 	vmsbmc_uint32_t num_dimms;
 	struct vmsbmc_dimm_info *dimm_info;
+    struct vmsbmc_logging_info logging_info;
 };
 
 /** VMSBMC FW Types */

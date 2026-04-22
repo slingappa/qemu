@@ -25,6 +25,7 @@ enum vmsbmc_commands {
 	CMD_CPU_INFO,
 	CMD_DIMM_INFO,
 	CMD_FW_DATA,
+    CMD_LOGGING,
 	CMD_MAX
 };
 

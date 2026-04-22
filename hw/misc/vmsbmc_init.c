@@ -1,4 +1,5 @@
 #include "qemu/osdep.h"
+#include "qemu/log.h"
 #include "qemu/host-utils.h"
 #include "qemu/sockets.h"
 #include <sys/socket.h>
@@ -23,6 +24,9 @@
 
 QemuThread bmc_stid, bmc_ptid;
 
+#define VMSBMC_LOG_QUEUE_DEPTH 128
+static struct vmsbmc_queue *vmsbmc_logging_q;
+
 static struct vmsbmc_trans_priv *vmsbmc_trans_privs[16];
 
 static struct vmsbmc_context_info ctx_info = {
@@ -30,6 +34,54 @@ static struct vmsbmc_context_info ctx_info = {
     .mfc_id = { MFC_MINOR, MFC_MAJOR },
     .dev_id = { DEVID_MINOR, DEVID_MAJOR },
 };
+
+static void vmsbmc_logging_queue_init(void)
+{
+    if (vmsbmc_logging_q) {
+        return;
+    }
+
+    vmsbmc_logging_q = vmsbmc_create_queue(VMSBMC_CHANNEL_MAX,
+                                           VMSBMC_LOG_QUEUE_DEPTH,
+                                           sizeof(struct vmsbmc_logging_info));
+}
+
+static enum vmsbmc_error vmsbmc_logging_queue_push(
+                    const struct vmsbmc_logging_info *info)
+{
+    if (!vmsbmc_logging_q || !info) {
+        return VMSBMC_ERR_INVAL;
+    }
+
+    DPRINTF("vmsbmc_logging_queue_push: %d: %08x %08x "
+            "%08x %08x %08x\n", info->tag, info->type, info->len,
+            info->data[0], info->data[1], info->data[2]);
+    if (vmsbmc_queue_enqueue_drop_oldest(vmsbmc_logging_q,
+                                         (void *)info, 1) < 0) {
+        return VMSBMC_ERR_FAILED;
+    }
+
+    return VMSBMC_SUCCESS;
+}
+
+static enum vmsbmc_error vmsbmc_logging_queue_pop(
+                    struct vmsbmc_logging_info *info)
+{
+    if (!vmsbmc_logging_q || !info) {
+        return VMSBMC_ERR_INVAL;
+    }
+
+    if (vmsbmc_queue_dequeue_copy(vmsbmc_logging_q, info, false) < 0) {
+        return VMSBMC_ERR_NOTFOUND;
+    }
+
+    DPRINTF("vmsbmc_logging_queue_pop: %d: %08x %08x "
+            "%08x %08x %08x\n", info->tag, info->type, info->len,
+            info->data[0], info->data[1], info->data[2]);
+
+    return VMSBMC_SUCCESS;
+}
+
 
 struct vmsbmc_trans_priv *get_vmsbmc_trans_priv(int ctype)
 {
@@ -363,10 +415,86 @@ static enum vmsbmc_error update_dimm_info_func(void *priv)
     return 0;
 }
 
+int log_count;
+enum vmsbmc_error update_logging_info_cb(void *data_ptr)
+{
+
+    vmsbmc_uint32_t *data = data_ptr;
+    struct vmsbmc_logging_info *latest = &ctx_info.logging_info;
+    struct vmsbmc_logging_info info;
+
+    info.len = data[1];
+    if (!info.len) {
+        return 0;
+    }
+
+#ifdef DEBUG
+    for (int i = 0; i < (2 + data[1]); i++) {
+        qemu_log_mask(LOG_GUEST_ERROR,
+            "RX LOGGING: data[%d] : %x\n", i,
+            ((const vmsbmc_uint32_t *)data)[i]);
+    }
+    qemu_log_mask(LOG_GUEST_ERROR, "\n");
+#endif
+    info.type = data[0];
+    info.data[0] = data[2];
+    info.data[1] = data[3];
+    info.data[2] = data[4];
+    info.tag = log_count++;
+
+    *latest = info;
+
+    return vmsbmc_logging_queue_push(&info);
+
+}
+
+static enum vmsbmc_error get_logging_info(struct vmsbmc_context_info *info,
+                                          void *data_ptr)
+{
+    struct vmsbmc_logging_info *logging_info = data_ptr;
+
+    if (!logging_info) {
+        return VMSBMC_ERR_INVAL;
+    }
+
+    if (vmsbmc_logging_queue_pop(logging_info) == VMSBMC_SUCCESS) {
+        return VMSBMC_SUCCESS;
+    }
+
+    *logging_info = info->logging_info;
+    return VMSBMC_SUCCESS;
+}
+
+static enum vmsbmc_error update_logging_info(struct vmsbmc_context_info *info,
+            void *data_ptr)
+{
+    update_logging_info_cb(data_ptr);
+    return 0;
+}
+
+static enum vmsbmc_error update_logging_info_func(void *priv, void *data)
+{
+    struct vmsbmc_context_info *info = (struct vmsbmc_context_info *)priv;
+
+    update_logging_info(info, data);
+
+    return 0;
+}
+
+static enum vmsbmc_error get_logging_info_func(void *priv, void *data)
+{
+    struct vmsbmc_context_info *info = (struct vmsbmc_context_info *)priv;
+
+    return get_logging_info(info, data);
+}
+
+
 static const struct vmsbmc_context_ops ctx_ops = {
     .system_request = &system_request_func,
     .update_cpu_info = &update_cpu_info_func,
     .update_dimm_info = &update_dimm_info_func,
+    .update_logging_info = &update_logging_info_func,
+    .get_logging_info = &get_logging_info_func,
     .fw_data = &fw_data_func,
     .fw_version = &fw_version_func,
 };
@@ -421,6 +549,8 @@ void init_bmc_queues(void *priv)
 {
     struct vmsbmc_context *ctx;
     struct vmsbmc_trans_priv *trans_priv;
+
+    vmsbmc_logging_queue_init();
 
     trans_priv = vmsbmc_env_zalloc(sizeof(*trans_priv));
     if (!trans_priv) {
@@ -478,6 +608,8 @@ void init_remote_i2c(void)
 {
     struct vmsbmc_context *ctx;
     struct vmsbmc_trans_priv *trans_priv;
+
+    vmsbmc_logging_queue_init();
 
     trans_priv = vmsbmc_env_zalloc(sizeof(*trans_priv));
     if (!trans_priv) {
