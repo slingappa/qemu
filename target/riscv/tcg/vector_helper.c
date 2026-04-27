@@ -47,7 +47,8 @@ static target_ulong vtype_reserved(CPURISCVState *env, target_ulong vtype)
         riscv_cpu_cfg(env)->ext_zvqwbdota16i ||
         riscv_cpu_cfg(env)->ext_zvqwbdota8i ||
         riscv_cpu_cfg(env)->ext_zvqwdota16i ||
-        riscv_cpu_cfg(env)->ext_zvqwdota8i) {
+        riscv_cpu_cfg(env)->ext_zvqwdota8i ||
+        riscv_cpu_cfg(env)->ext_zvfofp8min) {
         reserved = vtype & MAKE_64BIT_MASK(R_VTYPE_RESERVED_SHIFT,
                                            xlen - 1 - R_VTYPE_RESERVED_SHIFT);
     } else {
