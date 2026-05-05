@@ -4077,6 +4077,225 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.mimpid = VEYRON_E2_MIMPID,
     ),
 
+    DEFINE_RISCV_CPU(TYPE_RISCV_CPU_VEYRON_V4, TYPE_RISCV_VENDOR_CPU,
+        .misa_mxl_max = MXL_RV64,
+
+        .misa_ext = RVG | RVC | RVS | RVU | RVH | RVV,
+        .priv_spec = PRIV_VERSION_1_13_0,
+
+        /* Vector flags - copied from veyron-v2 */
+        .cfg.vlenb = 64, // vlen = 512, vlenb = 512/8
+        .cfg.elen = 64,
+
+        /* Enable ISA extensions */
+        .cfg.mmu = true,
+        .cfg.pmp = true,
+
+        /* TODO: these are placeholders, they are
+           **NOT** the actual v4 IDs.  */
+        .cfg.mvendorid = VEYRON_V4_MVENDORID,
+        .cfg.marchid = VEYRON_V4_MARCHID,
+        .cfg.mimpid = VEYRON_V4_MIMPID,
+
+        .cfg.max_satp_mode = VM_1_10_SV48,
+
+        /*
+	 * v4 extensions taken from ACS document at
+         *  https://qualcomm-confluence.atlassian.net/wiki/spaces/RVAP/pages/3209936332/Veyron+Gen4+ACS
+         */
+
+	/* - all RVA23 mandatory exts */
+	.profile = &RVA23S64,
+
+        /*
+         * TODO: Ziccamoc  (Main memory CAS atomics support) - cache related exts are
+         *  assumed to be true - need to send an upstream patch adding this one.
+         */
+
+        /* - Zama16b (Misaligned main memory atomics support within 16B) */
+        .cfg.ext_zama16b = true,
+
+        /*
+         * - Ssstrict (Strict illegal instruction exceptions) - always true
+         *   for priv_ver >= 1.12, it doesn't have a CPU flag.
+         * - RVWMO (Weak memory ordering model) - always true in QEMU
+         */
+
+        /*
+         * TODO: Zibi (Branch on immediate compare) - N.A, someone from Bytedance
+         * seems to have patches:
+         * https://riscv.atlassian.net/wiki/spaces/USXX/pages/599261201/Branch+with+Immediate+Zibi+Ratification+Plan
+         */
+
+        /*- Zihintntl  (Non-temporal hints; "real" non-nop implementation)
+          - Zabha (Byte/halfword atomics)
+          - Zalasr (Load-acquire / Store-release atomics)
+          - Zacas (Compare & swap atomics) */
+        .cfg.ext_zihintntl = true,
+        .cfg.ext_zabha = true,
+        .cfg.ext_zalasr = true,
+        .cfg.ext_zacas = true,
+
+        /* TODO: Ziccid (I/D Consistency) - assumed true, need to add
+          the riscv,isa to TCG.  */
+
+        /* - Zvbc (Vector cmul) */
+        .cfg.ext_zvbc = true,
+        .cfg.ext_zvabd = true,
+
+        /* TODO: zvzip - N.A
+         * https://lists.riscv.org/g/sig-vector/attachment/443/1/Zvzip%20Fast%20Track%20Architecture%20Proposal%20(v2).pdf
+         * They claim to have QEMU patches. Need to ask around I guess ...
+         */
+
+        /*
+          - Zfhmin, Zvfhmin  (Scalar & vector HP converts)
+          - Zfbfmin, Zvfbfmin, Zvfbfwma  (Scalar & vector BF16 converts and mul-add)
+          - Zvfbfa (BF16 arithmetic)
+          - Zvfofp8min (Vector FP8 converts)  */
+        .cfg.ext_zfhmin = true,
+        .cfg.ext_zvfhmin = true,
+        .cfg.ext_zfbfmin = true,
+        .cfg.ext_zvfbfmin = true,
+        .cfg.ext_zvfbfwma = true,
+        .cfg.ext_zvfbfa = true,
+        .cfg.ext_zvfofp8min = true,
+
+        /* TODO:
+          - Zvfofp4min (Vector FP4 converts) - patches sent, but dropped
+            since the spec is "not going through the RVIA ratification
+            process yet, according to Max Chou's comments in
+            "[PATCH v5 0/9] target/riscv: Add RISC-V Zvfofp8min extension support" */
+
+        /* Zvdota / Zvbdota family (SDOT)
+          - Zvdota: Zvqwdota8i/Zvqwdota16i/Zvfwdota16bf/Zvfqwdota8f
+          - Zvbdota: Zvqwbdota8i/Zvqwbdota16i/Zvfwbdota16bf/Zvfqwbdota8f/Zvfbdota32f  */
+        .cfg.ext_zvqwdota8i = true,
+        .cfg.ext_zvqwdota16i = true,
+        .cfg.ext_zvfwdota16bf = true,
+        .cfg.ext_zvfqwdota8f = true,
+
+        .cfg.ext_zvqwbdota8i = true,
+        .cfg.ext_zvqwbdota16i = true,
+        .cfg.ext_zvfwbdota16bf = true,
+        .cfg.ext_zvfqwbdota8f = true,
+        .cfg.ext_zvfbdota32f = true,
+
+        /*
+         * All these are present (from "Additional Priv Extensions" section):
+         * - Sv48  (48b address translation)
+         * - Svadu  (H/w A/D updates)
+         * - Svvptc  (No invalid translation caching)
+         * - Svrsw60t59b  (PTE s/w reserved bits)
+         * - Smrnmi  (Resumable NMI)
+         * - Smdbltrp, Ssdbltrp  (Double trap)
+         * - Smcntrpmf  (Cycle & Instret priv mode filtering)
+         * - Smcdeleg, Ssccfg  (HPM counter delegation)
+         * - Smcsrind, Sscsrind  (CSR indirect access) */
+        .cfg.max_satp_mode = VM_1_10_SV48,
+        .cfg.ext_svadu = true,
+        .cfg.ext_svvptc = true,
+        .cfg.ext_svrsw60t59b = true,
+        .cfg.ext_smrnmi = true,
+        .cfg.ext_smdbltrp = true,
+        .cfg.ext_ssdbltrp = true,
+        .cfg.ext_smcntrpmf = true,
+        .cfg.ext_smcdeleg = true,
+        .cfg.ext_ssccfg = true,
+        .cfg.ext_smcsrind = true,
+        .cfg.ext_sscsrind = true,
+
+        /* - Smctr, Ssctr  (Control transfer records) */
+        .cfg.ext_smctr = true,
+        .cfg.ext_ssctr = true,
+
+        /*
+         * TODO: these are missing:
+         * - Ssqosid, Smqosid  (QoS ID's)
+         * - Sscucnt  (just proposed on sig-datacenter list; activity monitors)
+         * - Smpdis, Sspdis  (Statistical instruction event sampling)*/
+
+        /* ??? "Performance Events (Event standardization)" seems to
+          indicate we need sscofpmf.  */
+        .cfg.ext_sscofpmf = true,
+
+        /* Section "Additional security extensions"
+         * - Smstateen, Ssstateen  (State enable)
+         * - Smepmp  (Enhanced PMP)
+         * - Pointer Masking - all extensions, except Smmpm (i.e. ssnpm and smnpm)
+         * - Zicfilp  (Landing pads)
+         * - Zicfiss  (Shadow stack) */
+        .cfg.ext_smstateen = true,
+        .cfg.ext_ssstateen = true,
+        .cfg.ext_smepmp = true,
+        .cfg.ext_ssnpm = true,
+        .cfg.ext_smnpm = true,
+        .cfg.ext_zicfilp = true,
+        .cfg.ext_zicfiss = true,
+
+        /* TODO: - Zisb  (Speculation barriers)  N.A */
+
+        /* Supervisor Domains - all extensions (incl. Smmtt)
+           - smsdid and smmpt  */
+        .cfg.ext_smsdid = true,
+        .cfg.ext_smmpt = true,
+
+        /* TODO: all these exts from smmtt are N.A:
+             - smsdia
+             - smsdedbga
+             - smsdetrca
+             - smsqosid
+          ??? is I/O MPT a CPU extension/feature? */
+
+        /*
+         * Zvkng  (NIST crypto)
+         * Zvksg   (Shangmi crypto)
+         * Svukte  (vector constant time execution)
+         * Zkr  (Entropy source)
+         */
+        .cfg.ext_zvkng = true,
+        .cfg.ext_zvksg = true,
+        .cfg.ext_svukte = true,
+        .cfg.ext_zkr = true,
+
+        /* TODO: Azzedine asked for it but it's not in the ACS.
+           Verify if we really need it.  */
+        .cfg.ext_zks = true,
+
+        /*
+         * Section "Debug & Trace"
+         * - Sdext
+         * - Sdtrig
+         * - TODO: Sdtripend/Sdtrigepm - spec looks green
+         * - TODO: Sstcfg/Smtdeleg - spec looks green
+         */
+        .cfg.ext_sdtrig = true,
+        .cfg.ext_sdext = true,
+
+        /* Misc.
+         * TODO: check additional ISA extensions we should add
+         *  from these items.
+         * - E-Trace 2.0
+         * - Trace Control
+         * - Trace Encapsulation Protocol
+         * - Trcstate
+         * - Implicit Return - E-trace trace encoder enhancement
+         * - Standard Support Packet
+         * - Self-Hosted Trace
+         * - Secure External Debug - all extensions:
+         *   - sdsec
+         *   - smmdedbg
+         *   - smsdedbg
+         *   - smvsdedbg
+         *   - smudedbg
+         *   - smmdetrc
+         *   - smsdetrc
+         *   - smvsdetrc
+         *   - smudetrc
+         */
+
+    ),
+
     DEFINE_RISCV_CPU(TYPE_RISCV_CPU_XIANGSHAN_NANHU, TYPE_RISCV_VENDOR_CPU,
         .misa_mxl_max = MXL_RV64,
         .misa_ext = RVG | RVC | RVB | RVS | RVU,
