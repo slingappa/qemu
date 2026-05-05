@@ -60,6 +60,13 @@ struct VentanaCpuCache ventana_caches[][VENTANA_CACHE_ID_MAX] = {
         {VENTANA_CACHE_D, 2, 262144, 512},
         {VENTANA_CACHE_U, 3, 1048576, 1024}
     },
+    /* Veyron V4 */
+    {
+        {VENTANA_CACHE_D, 1, 131072, 256},
+        {VENTANA_CACHE_I, 1, 524288, 1024},
+        {VENTANA_CACHE_D, 2, 1048576, 2048},
+        {VENTANA_CACHE_U, 3, 4194304, 4096}
+    },
 };
 
 void create_fdt_ventana_cpu_cache(void *fdt, char *clust_name, int veyron_version,
