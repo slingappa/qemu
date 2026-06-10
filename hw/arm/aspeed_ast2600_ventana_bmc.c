@@ -148,12 +148,31 @@ static void ventana_bmc_i2c_init(AspeedMachineState *bmc)
     AspeedSoCState *soc = bmc->soc;
     DeviceState *dev;
 
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
-                            TYPE_TMP105, 0x48);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
-                            TYPE_TMP105, 0x49);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
-                            TYPE_TMP105, 0x1f);
+    /*
+     * OpenBMC configs instantiate TMP75/TMP421 sensors on buses 0/1.
+     * Seed values so virtual sensors have non-zero backing data.
+     */
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 0),
+                                         TYPE_TMP105, 0x48));
+    object_property_set_int(OBJECT(dev), "temperature", 36000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 0),
+                                         TYPE_TMP105, 0x49));
+    object_property_set_int(OBJECT(dev), "temperature", 38000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 0),
+                                         "tmp421", 0x1f));
+    object_property_set_int(OBJECT(dev), "temperature0", 32000, &error_abort);
+    object_property_set_int(OBJECT(dev), "temperature1", 30000, &error_abort);
+
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
+                                         TYPE_TMP105, 0x48));
+    object_property_set_int(OBJECT(dev), "temperature", 34000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
+                                         TYPE_TMP105, 0x49));
+    object_property_set_int(OBJECT(dev), "temperature", 35000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 1),
+                                         "tmp421", 0x1f));
+    object_property_set_int(OBJECT(dev), "temperature0", 41000, &error_abort);
+    object_property_set_int(OBJECT(dev), "temperature1", 39000, &error_abort);
 
     i2c_eeprom_init(soc, (void *)ventana_bmc_psu0_fruid,
 		    ventana_bmc_psu0_fruid_len, 2, 0x50);
@@ -165,10 +184,12 @@ static void ventana_bmc_i2c_init(AspeedMachineState *bmc)
 		    ventana_bmc_storage_fruid_len, 2, 0x53);
     i2c_eeprom_init(soc, (void *)ventana_bmc_riser_fruid,
 		    ventana_bmc_riser_fruid_len, 2, 0x54);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
-                            TYPE_TMP105, 0x48);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
-                            TYPE_TMP105, 0x49);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
+                                         TYPE_TMP105, 0x48));
+    object_property_set_int(OBJECT(dev), "temperature", 33000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
+                                         TYPE_TMP105, 0x49));
+    object_property_set_int(OBJECT(dev), "temperature", 37000, &error_abort);
     i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
                             TYPE_TMP105, 0x58);
     i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 2),
@@ -210,10 +231,12 @@ static void ventana_bmc_i2c_init(AspeedMachineState *bmc)
     i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8), "max31785", 0x2f);
     i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8), TYPE_TMP105,
                      0x35);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8), TYPE_TMP105,
-                     0x48);
-    i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8), TYPE_TMP105,
-                     0x4c);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8),
+                                         TYPE_TMP105, 0x48));
+    object_property_set_int(OBJECT(dev), "temperature", 29000, &error_abort);
+    dev = DEVICE(i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8),
+                                         TYPE_TMP105, 0x4c));
+    object_property_set_int(OBJECT(dev), "temperature", 42000, &error_abort);
     at24c_eeprom_init(aspeed_i2c_get_bus(&soc->i2c, 8), 0x50, 64 * KiB);
     i2c_slave_create_simple(aspeed_i2c_get_bus(&soc->i2c, 8), TYPE_TMP105,
                      0x6a);
