@@ -70,7 +70,8 @@
 
 #define RVSERVER_PLATFORM_BUS_NUM_IRQS         8
 
-#define RVSERVER_RPMI_A2P_REQ_SIZE (16 * RPMI_QUEUE_SLOT_SIZE)
+#define RVSERVER_RPMI_A2P_REQ_SIZE \
+    ((rvserver_ref_memmap[RVSERVER_RPMI_SHMEM].size - 0x2000) / 4)
 #define RVSERVER_RPMI_P2A_REQ_SIZE 0
 
 #define TYPE_RISCV_SERVER_REF_MACHINE MACHINE_TYPE_NAME("riscv-server-ref")
@@ -100,6 +101,7 @@ enum {
     RVSERVER_RTC,
     RVSERVER_IOMMU_SYS,
     RVSERVER_RPMI_SHMEM,
+    RVSERVER_RPMI_CPPC_FASTCHAN,
     RVSERVER_RPMI_DOORBELL,
     RVSERVER_ACLINT,
     RVSERVER_APLIC_M,
@@ -152,6 +154,7 @@ static const MemMapEntry rvserver_ref_memmap[] = {
     [RVSERVER_RTC] =            {   0x101000,        0x1000 },
     [RVSERVER_IOMMU_SYS] =      {   0x102000,        0x1000 },
     [RVSERVER_RPMI_SHMEM] =     {   0x110000,       0x20000 },
+    [RVSERVER_RPMI_CPPC_FASTCHAN] = { 0x130000,      0x4000 },
     [RVSERVER_RPMI_DOORBELL] =  {   0x140000,        0x1000 },
     [RVSERVER_ACLINT] =         {  0x2000000,       0x10000 },
     [RVSERVER_PCIE_PIO] =       {  0x3000000,       0x10000 },
@@ -294,6 +297,19 @@ static void create_fdt_sockets(RISCVServerRefMachineState *s,
 }
 
 #ifdef CONFIG_LIBRPMI
+#define RVSERVER_RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET 0x2000
+
+static const RiscvRpmiCppcProfile rvserver_ref_rpmi_cppc_profile = {
+    .highest_perf = 32,
+    .nominal_perf = 30,
+    .lowest_nonlinear_perf = 8,
+    .lowest_perf = 8,
+    .reference_perf = 1,
+    .lowest_freq = 800,
+    .nominal_freq = 3000,
+    .transition_latency = 0,
+};
+
 static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
     {
         .node_name = "sysreset",
@@ -309,6 +325,11 @@ static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
         .node_name = "suspend",
         .compatible = "riscv,rpmi-system-suspend",
         .service_group = RPMI_SRVGRP_SYSTEM_SUSPEND,
+    },
+    {
+        .node_name = "cppc",
+        .compatible = "riscv,rpmi-cppc",
+        .service_group = RPMI_SRVGRP_CPPC,
     },
 };
 
@@ -341,6 +362,12 @@ static RiscvRpmiConfig rvserver_ref_rpmi_config(
         .machine_ops = &rvserver_ref_rpmi_machine_ops,
         .hart_ids = hart_ids,
         .hart_count = hart_count,
+        .cppc_fastchan_base = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].base,
+        .cppc_fastchan_size = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].size,
+        .cppc_perf_request_offset = 0,
+        .cppc_perf_feedback_offset =
+            RVSERVER_RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET,
+        .cppc_profile = &rvserver_ref_rpmi_cppc_profile,
         .services = rvserver_ref_rpmi_services,
         .service_count = ARRAY_SIZE(rvserver_ref_rpmi_services),
     };
