@@ -172,6 +172,7 @@ static const MemMapEntry rvserver_ref_memmap[] = {
 };
 
 #define RVSERVER_FLASH_SECTOR_SIZE (256 * KiB)
+#define RVSERVER_RPMI_MM_PFLASH_STORE_SIZE (1 * MiB)
 
 static void rvserver_flash_maps(RISCVServerRefMachineState *s,
                                 MemoryRegion *sysmem)
@@ -344,6 +345,13 @@ static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
         .service_group = RPMI_SRVGRP_LOGGING,
     },
     {
+        .node_name = "mm",
+        .compatible = "riscv,rpmi-mpxy-mm",
+        .service_group = RPMI_SRVGRP_MANAGEMENT_MODE,
+        .has_mpxy_channel = true,
+        .mpxy_channel = RISCV_RPMI_SBI_MPXY_MM_CHANNEL,
+    },
+    {
         .node_name = "sysmsi",
         .compatible = "riscv,rpmi-mpxy-system-msi",
         .service_group = RPMI_SRVGRP_SYSTEM_MSI,
@@ -369,8 +377,19 @@ static const RiscvRpmiMachineOps rvserver_ref_rpmi_machine_ops = {
 
 static RiscvRpmiConfig rvserver_ref_rpmi_config(
     RISCVServerRefMachineState *s, const uint32_t *hart_ids,
-    uint32_t hart_count)
+    uint32_t hart_count, BlockBackend *mm_store_blk)
 {
+    uint64_t mm_store_offset = 0;
+    uint64_t mm_store_size = 0;
+
+    if (mm_store_blk) {
+        hwaddr flashsize = s->memmap[RVSERVER_FLASH].size / 2;
+
+        assert(flashsize > RVSERVER_RPMI_MM_PFLASH_STORE_SIZE);
+        mm_store_offset = flashsize - RVSERVER_RPMI_MM_PFLASH_STORE_SIZE;
+        mm_store_size = RVSERVER_RPMI_MM_PFLASH_STORE_SIZE;
+    }
+
     return (RiscvRpmiConfig) {
         .doorbell_base = s->memmap[RVSERVER_RPMI_DOORBELL].base,
         .shmem_base = s->memmap[RVSERVER_RPMI_SHMEM].base,
@@ -378,6 +397,9 @@ static RiscvRpmiConfig rvserver_ref_rpmi_config(
         .a2p_req_size = RVSERVER_RPMI_A2P_REQ_SIZE,
         .p2a_req_size = RVSERVER_RPMI_P2A_REQ_SIZE,
         .platform_info = "QEMU RISC-V server-ref RPMI",
+        .mm_store_blk = mm_store_blk,
+        .mm_store_offset = mm_store_offset,
+        .mm_store_size = mm_store_size,
         .machine_ops = &rvserver_ref_rpmi_machine_ops,
         .hart_ids = hart_ids,
         .hart_count = hart_count,
@@ -756,6 +778,12 @@ static void rvserver_ref_machine_init(MachineState *machine)
                                 memmap[RVSERVER_RESET_SYSCON].base,
                                 reset_syscon_io);
 
+    for (i = 0; i < ARRAY_SIZE(s->flash); i++) {
+        /* Map legacy -drive if=pflash to machine properties. */
+        pflash_cfi01_legacy_drive(s->flash[i],
+                                  drive_get(IF_PFLASH, 0, i));
+    }
+
 #ifdef CONFIG_LIBRPMI
     if (s->have_rpmi) {
         MachineClass *mc = MACHINE_GET_CLASS(machine);
@@ -770,7 +798,8 @@ static void rvserver_ref_machine_init(MachineState *machine)
         }
 
         rpmi_cfg = rvserver_ref_rpmi_config(s, rpmi_hart_ids,
-                                            machine->smp.cpus);
+                                            machine->smp.cpus,
+                                            pflash_cfi01_get_blk(s->flash[1]));
         if (!riscv_rpmi_create(&rpmi_cfg, &local_err)) {
             error_report_err(local_err);
             exit(1);
@@ -797,11 +826,6 @@ static void rvserver_ref_machine_init(MachineState *machine)
     sysbus_create_simple("goldfish_rtc", memmap[RVSERVER_RTC].base,
         qdev_get_gpio_in(mmio_irqchip, RVSERVER_RTC_IRQ));
 
-    for (i = 0; i < ARRAY_SIZE(s->flash); i++) {
-        /* Map legacy -drive if=pflash to machine properties */
-        pflash_cfi01_legacy_drive(s->flash[i],
-                                  drive_get(IF_PFLASH, 0, i));
-    }
     rvserver_flash_maps(s, system_memory);
 
     /* load/create device tree */
