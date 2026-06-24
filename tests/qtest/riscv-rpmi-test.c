@@ -18,6 +18,10 @@
 #define RPMI_DOORBELL_BASE 0x10230000ULL
 #define RVSERVER_RPMI_SHMEM_BASE 0x110000ULL
 #define RVSERVER_RPMI_DOORBELL_BASE 0x140000ULL
+#define RPMI_IMSIC_S_BASE 0x28000000ULL
+#define RPMI_CPPC_FASTCHAN_BASE 0x10240000ULL
+#define RPMI_CPPC_FASTCHAN_SIZE 0x4000
+#define RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET 0x2000
 #define RPMI_SLOT_SIZE 64
 #define RPMI_VIRT_QUEUE_SIZE 0x7800
 #define RPMI_RVSERVER_QUEUE_SIZE 0x400
@@ -28,11 +32,21 @@
 #define RPMI_A2P_SLOT0 (rpmi_shmem_base + 2 * RPMI_SLOT_SIZE)
 
 #define RPMI_SRVGRP_BASE 0x0001
+#define RPMI_SRVGRP_SYSTEM_MSI 0x0002
 #define RPMI_SRVGRP_SYSTEM_RESET 0x0003
 #define RPMI_SRVGRP_SYSTEM_SUSPEND 0x0004
 #define RPMI_SRVGRP_HSM 0x0005
+#define RPMI_SRVGRP_CPPC 0x0006
+#define RPMI_SRVGRP_CLOCK 0x0008
+#define RPMI_SRVGRP_LOGGING 0x000e
 #define RPMI_BASE_SRV_GET_PLATFORM_INFO 0x05
 #define RPMI_BASE_SRV_PROBE_SERVICE_GROUP 0x06
+#define RPMI_SYSMSI_SRV_GET_ATTRIBUTES 0x02
+#define RPMI_SYSMSI_SRV_GET_MSI_ATTRIBUTES 0x03
+#define RPMI_SYSMSI_SRV_SET_MSI_STATE 0x04
+#define RPMI_SYSMSI_SRV_GET_MSI_STATE 0x05
+#define RPMI_SYSMSI_SRV_SET_MSI_TARGET 0x06
+#define RPMI_SYSMSI_SRV_GET_MSI_TARGET 0x07
 #define RPMI_SYSRST_SRV_GET_ATTRIBUTES 0x02
 #define RPMI_SYSRST_SRV_SYSTEM_RESET 0x03
 #define RPMI_HSM_SRV_GET_HART_STATUS 0x02
@@ -44,6 +58,29 @@
 #define RPMI_HSM_SRV_HART_SUSPEND 0x08
 #define RPMI_SYSSUSP_SRV_GET_ATTRIBUTES 0x02
 #define RPMI_SYSSUSP_SRV_SYSTEM_SUSPEND 0x03
+#define RPMI_CPPC_SRV_PROBE_REG 0x02
+#define RPMI_CPPC_SRV_READ_REG 0x03
+#define RPMI_CPPC_SRV_WRITE_REG 0x04
+#define RPMI_CPPC_SRV_GET_FAST_CHANNEL_REGION 0x05
+#define RPMI_CPPC_SRV_GET_FAST_CHANNEL_OFFSET 0x06
+#define RPMI_CPPC_SRV_GET_HART_LIST 0x07
+#define RPMI_CPPC_NOMINAL_PERF 0x01
+#define RPMI_CPPC_DESIRED_PERF 0x05
+#define RPMI_CPPC_COUNTER_WRAPAROUND_TIME 0x0a
+#define RPMI_CPPC_REFERENCE_PERF_COUNTER 0x0b
+#define RPMI_CPPC_DELIVERED_PERF_COUNTER 0x0c
+#define RPMI_CPPC_REG_LEN_64 64
+#define RPMI_CLK_SRV_GET_NUM_CLOCKS 0x02
+#define RPMI_CLK_SRV_GET_ATTRIBUTES 0x03
+#define RPMI_CLK_SRV_GET_SUPPORTED_RATES 0x04
+#define RPMI_CLK_SRV_SET_CONFIG 0x05
+#define RPMI_CLK_SRV_GET_CONFIG 0x06
+#define RPMI_CLK_SRV_SET_RATE 0x07
+#define RPMI_CLK_SRV_GET_RATE 0x08
+#define RPMI_CLK_RATE_MATCH_PLATFORM 0
+#define RPMI_CLK_RATE_MATCH_ROUND_DOWN 1
+#define RPMI_CLK_RATE_MATCH_ROUND_UP 2
+#define RPMI_LOGGING_SRV_LOG_DATA 0x02
 #define RPMI_MSG_NORMAL_REQUEST 0x00
 #define RPMI_MSG_POSTED_REQUEST 0x01
 #define RPMI_MSG_ACKNOWLEDGEMENT 0x02
@@ -51,6 +88,13 @@
 #define RPMI_SYSRST_TYPE_COLD_REBOOT 0x01
 #define RPMI_SYSRST_TYPE_INVALID 0x03
 #define RPMI_SYSRST_ATTRS_FLAGS_RESETTYPE 1
+#define RPMI_SYS_MSI_SHUTDOWN_INDEX 0
+#define RPMI_SYS_MSI_REBOOT_INDEX 1
+#define RPMI_SYS_MSI_SUSPEND_INDEX 2
+#define RPMI_SYS_MSI_P2A_DB_INDEX 3
+#define RPMI_SYS_NUM_MSI 4
+#define RPMI_SYSMSI_MSI_STATE_ENABLE 1
+#define RPMI_SYSMSI_MSI_STATE_PENDING 2
 #define RPMI_TOKEN 0x55aa
 #define RPMI_ERR_NOTSUPP 0xfffffffeU
 #define RPMI_ERR_INVALID_PARAM 0xfffffffdU
@@ -63,6 +107,9 @@
 #define RPMI_HSM_HART_STATE_SUSPEND_PENDING 0x05
 #define RPMI_HSM_TEST_START_ADDR 0x80000000ULL
 #define RPMI_HSM_TEST_RESUME_ADDR 0x80001000ULL
+#define VIRT_RPMI_CPPC_NOMINAL_PERF 30
+#define VIRT_RPMI_CLOCK_COUNT 6
+#define VIRT_RPMI_SHMEM_SIZE 0x20000
 
 #define RPMI_P2A_ACK_BASE (rpmi_shmem_base + rpmi_queue_size)
 #define RPMI_P2A_ACK_HEAD RPMI_P2A_ACK_BASE
@@ -127,7 +174,7 @@ static QTestState *rpmi_qtest_init(const RiscvRpmiQTestMachine *machine,
                                    const char *extra_args);
 
 static void rpmi_test_fdt_service_nodes(
-    const RiscvRpmiQTestMachine *machine)
+    const RiscvRpmiQTestMachine *machine, bool has_sysmsi)
 {
     static const struct {
         const char *name;
@@ -152,7 +199,9 @@ static void rpmi_test_fdt_service_nodes(
 
     dtb_path = g_strdup_printf("%s/riscv-rpmi-fdt-%u.dtb",
                                g_get_tmp_dir(), (unsigned)getpid());
-    qts = rpmi_qtest_init(machine, " -display none -S");
+    qts = rpmi_qtest_init(machine, has_sysmsi ?
+                          ",aia=aplic-imsic -display none -S" :
+                          " -display none -S");
     response = qtest_qmp(qts, "{ 'execute': 'dumpdtb', 'arguments': "
                               "{ 'filename': %s } }", dtb_path);
 
@@ -182,6 +231,18 @@ static void rpmi_test_fdt_service_nodes(
     g_assert_nonnull(prop);
     g_assert_cmpint(phandle_len, ==, sizeof(*prop));
     mailbox_phandle = fdt32_to_cpu(*prop);
+    prop = fdt_getprop(dtb, mailbox_offset,
+                       "riscv,p2a-doorbell-sysmsi-index", &phandle_len);
+    if (has_sysmsi) {
+        g_assert_nonnull(prop);
+        g_assert_cmpint(phandle_len, ==, sizeof(*prop));
+        g_assert_cmpuint(fdt32_to_cpu(*prop), ==, RPMI_SYS_MSI_P2A_DB_INDEX);
+        g_assert_cmpint(fdt_path_offset(dtb, "/rpmi-clk"), >=, 0);
+        g_assert_cmpint(fdt_path_offset(dtb, "/rpmi-system-msi"), >=, 0);
+    } else {
+        g_assert_null(prop);
+        g_assert_cmpint(phandle_len, ==, -FDT_ERR_NOTFOUND);
+    }
 
     for (size_t i = 0; i < ARRAY_SIZE(services); i++) {
         g_autofree char *service_path =
@@ -204,6 +265,47 @@ static void rpmi_test_fdt_service_nodes(
     g_assert_cmpint(fdt_path_offset(dtb, machine->reset_node), ==,
                     -FDT_ERR_NOTFOUND);
     g_assert_cmpint(fdt_path_offset(dtb, machine->poweroff_node), ==,
+                    -FDT_ERR_NOTFOUND);
+}
+
+static void test_rpmi_virt_fdt_without_imsic(void)
+{
+    g_autofree char *dtb_path = NULL;
+    g_autofree char *dtb = NULL;
+    gsize dtb_size;
+    const fdt32_t *prop;
+    int mailbox_offset;
+    int prop_len;
+    QDict *response;
+    bool read_ok;
+    int remove_result;
+    QTestState *qts;
+
+    dtb_path = g_strdup_printf("%s/riscv-rpmi-fdt-no-imsic-%u.dtb",
+                               g_get_tmp_dir(), (unsigned)getpid());
+    qts = rpmi_qtest_init(&virt_rpmi_machine,
+                          ",aia=none -display none -S");
+    response = qtest_qmp(qts, "{ 'execute': 'dumpdtb', 'arguments': "
+                              "{ 'filename': %s } }", dtb_path);
+
+    read_ok = g_file_get_contents(dtb_path, &dtb, &dtb_size, NULL);
+    remove_result = g_remove(dtb_path);
+    qtest_quit(qts);
+    g_assert_true(qdict_haskey(response, "return"));
+    qobject_unref(response);
+    g_assert_true(read_ok);
+    g_assert_cmpint(remove_result, ==, 0);
+    g_assert_cmpint(fdt_check_header(dtb), ==, 0);
+
+    mailbox_offset = fdt_path_offset(dtb, "/soc/mailbox@10200000");
+    g_assert_cmpint(mailbox_offset, >=, 0);
+    prop = fdt_getprop(dtb, mailbox_offset,
+                       "riscv,p2a-doorbell-sysmsi-index", &prop_len);
+    g_assert_null(prop);
+    g_assert_cmpint(prop_len, ==, -FDT_ERR_NOTFOUND);
+    g_assert_cmpint(fdt_path_offset(dtb, "/rpmi-clk"), ==,
+                    -FDT_ERR_NOTFOUND);
+    g_assert_cmpint(fdt_path_offset(dtb, "/rpmi-system-msi"), ==,
                     -FDT_ERR_NOTFOUND);
 }
 
@@ -232,12 +334,12 @@ static void test_rpmi_doorbell_unsupported_values(void)
 
 static void test_rpmi_virt_fdt_service_nodes(void)
 {
-    rpmi_test_fdt_service_nodes(&virt_rpmi_machine);
+    rpmi_test_fdt_service_nodes(&virt_rpmi_machine, true);
 }
 
 static void test_rpmi_rvserver_ref_fdt_service_nodes(void)
 {
-    rpmi_test_fdt_service_nodes(&rvserver_ref_rpmi_machine);
+    rpmi_test_fdt_service_nodes(&rvserver_ref_rpmi_machine, false);
 }
 
 static void rpmi_test_fdt_legacy_nodes(
@@ -320,6 +422,12 @@ static void rpmi_send_request(QTestState *qts, uint16_t service_group,
 static uint32_t rpmi_response_word(QTestState *qts, unsigned int word)
 {
     return qtest_readl(qts, rpmi_response_base + 8 + word * sizeof(uint32_t));
+}
+
+static uint64_t rpmi_response_u64(QTestState *qts, unsigned int word)
+{
+    return rpmi_response_word(qts, word) |
+           ((uint64_t)rpmi_response_word(qts, word + 1) << 32);
 }
 
 static void rpmi_expect_ack(QTestState *qts, uint16_t service_group,
@@ -481,7 +589,40 @@ static void rpmi_test_service_groups(const RiscvRpmiQTestMachine *machine,
 
 static void test_rpmi_base_probe_service_groups(void)
 {
-    rpmi_test_service_groups(&virt_rpmi_machine, ",aia=aplic-imsic");
+    QTestState *qts;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_check_service_groups(qts);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_CPPC, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_SYSTEM_MSI, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_CLOCK, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_LOGGING, true);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_base_probe_sysmsi_without_imsic(void)
+{
+    QTestState *qts;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=none");
+    rpmi_probe_group(qts, RPMI_SRVGRP_SYSTEM_RESET, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_HSM, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_SYSTEM_SUSPEND, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_CPPC, true);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_CLOCK, false);
+    qtest_system_reset(qts);
+    rpmi_probe_group(qts, RPMI_SRVGRP_SYSTEM_MSI, false);
+
+    qtest_quit(qts);
 }
 
 static void test_rpmi_rvserver_ref_machine_realize_off(void)
@@ -933,8 +1074,8 @@ static void rpmi_expect_syssusp_request(QTestState *qts, uint32_t hart_id,
 static void test_rpmi_syssusp_resume_address(void)
 {
     const uint64_t high_ram_addr = 0x100000000ULL;
-    QTestState *qts = qtest_init("-machine virt,rpmi=on -smp 1 -m 128M "
-                                 "-cpu sifive-u54");
+    QTestState *qts = rpmi_qtest_init(&virt_rpmi_machine,
+                                      " -smp 1 -m 128M -cpu sifive-u54");
 
     rpmi_expect_syssusp_request(qts, 1, 0x80000000, RPMI_ERR_INVALID_PARAM);
     rpmi_expect_syssusp_request(qts, 0, 0x80000001, RPMI_ERR_INVALID_ADDR);
@@ -945,7 +1086,7 @@ static void test_rpmi_syssusp_resume_address(void)
     rpmi_expect_syssusp_request(qts, 0, 0x80000000, 0);
     qtest_quit(qts);
 
-    qts = qtest_init("-machine virt,rpmi=on -smp 1 -m 3G -cpu rv32i");
+    qts = rpmi_qtest_init(&virt_rpmi_machine, " -smp 1 -m 3G -cpu rv32i");
     qtest_writeb(qts, high_ram_addr, 0x5a);
     g_assert_cmphex(qtest_readb(qts, high_ram_addr), ==, 0x5a);
     rpmi_expect_syssusp_request(qts, 0, 0x80000002, RPMI_ERR_INVALID_ADDR);
@@ -960,8 +1101,9 @@ static void test_rpmi_syssusp_active_isa_alignment(void)
     const int csr_misa = 0x301;
     const uint64_t misa_c = 1U << 2;
     uint64_t misa = 0;
-    QTestState *qts = qtest_init("-machine virt,rpmi=on -smp 1 -m 128M "
-                                 "-cpu sifive-u54,x-misa-w=on");
+    QTestState *qts = rpmi_qtest_init(&virt_rpmi_machine,
+                                      " -smp 1 -m 128M "
+                                      "-cpu sifive-u54,x-misa-w=on");
 
     qtest_csr_call(qts, "get_csr", 0, csr_misa, &misa);
     g_assert_cmphex(misa & misa_c, ==, misa_c);
@@ -971,6 +1113,673 @@ static void test_rpmi_syssusp_active_isa_alignment(void)
     g_assert_cmphex(misa & misa_c, ==, 0);
     rpmi_expect_syssusp_request(qts, 0, 0x80000002, RPMI_ERR_INVALID_ADDR);
     rpmi_expect_syssusp_request(qts, 0, 0x80000000, 0);
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_hart_list(void)
+{
+    QTestState *qts;
+    uint32_t start_index = 0;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, " -smp 4");
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_GET_HART_LIST,
+                      RPMI_MSG_NORMAL_REQUEST, &start_index, 1);
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_GET_HART_LIST,
+                    7 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 4);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 4), ==, 1);
+    g_assert_cmphex(rpmi_response_word(qts, 5), ==, 2);
+    g_assert_cmphex(rpmi_response_word(qts, 6), ==, 3);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_read_nominal_perf(void)
+{
+    QTestState *qts;
+    uint32_t request[] = { RPMI_CPPC_NOMINAL_PERF, 0 };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    g_assert_cmphex(qtest_readl(qts, RPMI_CPPC_FASTCHAN_BASE), ==,
+                    VIRT_RPMI_CPPC_NOMINAL_PERF);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, request, ARRAY_SIZE(request));
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==,
+                    VIRT_RPMI_CPPC_NOMINAL_PERF);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_invalid_hart(void)
+{
+    QTestState *qts;
+    uint32_t request[] = { RPMI_CPPC_NOMINAL_PERF, 0xff };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, request, ARRAY_SIZE(request));
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==,
+                    RPMI_ERR_INVALID_PARAM);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_fast_channel_region(void)
+{
+    QTestState *qts;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC,
+                      RPMI_CPPC_SRV_GET_FAST_CHANNEL_REGION,
+                      RPMI_MSG_NORMAL_REQUEST, NULL, 0);
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC,
+                    RPMI_CPPC_SRV_GET_FAST_CHANNEL_REGION,
+                    9 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==,
+                    RPMI_CPPC_FASTCHAN_BASE);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 4), ==,
+                    RPMI_CPPC_FASTCHAN_SIZE);
+    g_assert_cmphex(rpmi_response_word(qts, 5), ==, 0);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_fast_channel_offset(void)
+{
+    QTestState *qts;
+    uint32_t hart_id = 1;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, " -smp 2");
+    g_assert_cmphex(qtest_readl(qts, RPMI_CPPC_FASTCHAN_BASE + 8), ==,
+                    VIRT_RPMI_CPPC_NOMINAL_PERF);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC,
+                      RPMI_CPPC_SRV_GET_FAST_CHANNEL_OFFSET,
+                      RPMI_MSG_NORMAL_REQUEST, &hart_id, 1);
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC,
+                    RPMI_CPPC_SRV_GET_FAST_CHANNEL_OFFSET,
+                    5 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 8);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==,
+                    RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET + 8);
+    g_assert_cmphex(rpmi_response_word(qts, 4), ==, 0);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_counters_and_depth(void)
+{
+    QTestState *qts;
+    uint32_t probe_reference[] = { RPMI_CPPC_REFERENCE_PERF_COUNTER, 0 };
+    uint32_t probe_delivered[] = { RPMI_CPPC_DELIVERED_PERF_COUNTER, 0 };
+    uint32_t probe_wrap[] = { RPMI_CPPC_COUNTER_WRAPAROUND_TIME, 0 };
+    uint32_t read_reference[] = { RPMI_CPPC_REFERENCE_PERF_COUNTER, 0 };
+    uint32_t read_delivered[] = { RPMI_CPPC_DELIVERED_PERF_COUNTER, 0 };
+    uint32_t read_wrap[] = { RPMI_CPPC_COUNTER_WRAPAROUND_TIME, 0 };
+    uint64_t reference_before;
+    uint64_t reference_after;
+    uint64_t delivered_before;
+    uint64_t delivered_after;
+    uint64_t delivered_after_lower;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                      RPMI_MSG_NORMAL_REQUEST, probe_reference,
+                      ARRAY_SIZE(probe_reference));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                    2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, RPMI_CPPC_REG_LEN_64);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                      RPMI_MSG_NORMAL_REQUEST, probe_delivered,
+                      ARRAY_SIZE(probe_delivered));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                    2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, RPMI_CPPC_REG_LEN_64);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                      RPMI_MSG_NORMAL_REQUEST, probe_wrap,
+                      ARRAY_SIZE(probe_wrap));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_PROBE_REG,
+                    2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, RPMI_CPPC_REG_LEN_64);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_wrap,
+                      ARRAY_SIZE(read_wrap));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_reference,
+                      ARRAY_SIZE(read_reference));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    reference_before = rpmi_response_word(qts, 1) |
+                       ((uint64_t)rpmi_response_word(qts, 2) << 32);
+
+    qtest_clock_step(qts, 1000000000LL);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_reference,
+                      ARRAY_SIZE(read_reference));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    reference_after = rpmi_response_word(qts, 1) |
+                      ((uint64_t)rpmi_response_word(qts, 2) << 32);
+    g_assert_cmpuint(reference_after, >, reference_before);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_delivered,
+                      ARRAY_SIZE(read_delivered));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    delivered_before = rpmi_response_word(qts, 1) |
+                       ((uint64_t)rpmi_response_word(qts, 2) << 32);
+
+    qtest_clock_step(qts, 1000000000LL);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_delivered,
+                      ARRAY_SIZE(read_delivered));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    delivered_after = rpmi_response_word(qts, 1) |
+                      ((uint64_t)rpmi_response_word(qts, 2) << 32);
+    g_assert_cmpuint(delivered_after, >, delivered_before);
+
+    qtest_writel(qts, RPMI_CPPC_FASTCHAN_BASE, 8);
+    qtest_writel(qts, RPMI_DOORBELL_BASE, 1);
+    qtest_clock_step(qts, 1000000000LL);
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                      RPMI_MSG_NORMAL_REQUEST, read_delivered,
+                      ARRAY_SIZE(read_delivered));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_READ_REG,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    delivered_after_lower = rpmi_response_u64(qts, 1);
+    g_assert_cmpuint(delivered_after_lower, >, delivered_after);
+    g_assert_cmpuint(delivered_after_lower - delivered_after, ==, 8);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_fast_channel_perf_update(void)
+{
+    QTestState *qts;
+    uint64_t nominal_freq = 3000000000ULL;
+    uint64_t highest_freq = 3200000000ULL;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    qtest_writel(qts, RPMI_CPPC_FASTCHAN_BASE, 33);
+    qtest_writel(qts, RPMI_DOORBELL_BASE, 1);
+    g_assert_cmphex(qtest_readq(qts, RPMI_CPPC_FASTCHAN_BASE +
+                                RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET), ==,
+                    nominal_freq);
+    g_test_message(
+        "RPMI_CPPC_FASTCHAN base=0x%016" PRIx64
+        " request_offset=0x0 value=%u feedback_offset=0x%x feedback=%" PRIu64,
+        (uint64_t)RPMI_CPPC_FASTCHAN_BASE, 33,
+        RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET, nominal_freq);
+
+    qtest_writel(qts, RPMI_CPPC_FASTCHAN_BASE, 32);
+    qtest_writel(qts, RPMI_DOORBELL_BASE, 1);
+    g_assert_cmphex(qtest_readq(qts, RPMI_CPPC_FASTCHAN_BASE +
+                                RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET), ==,
+                    highest_freq);
+    g_test_message(
+        "RPMI_CPPC_FASTCHAN base=0x%016" PRIx64
+        " request_offset=0x0 value=%u feedback_offset=0x%x feedback=%" PRIu64,
+        (uint64_t)RPMI_CPPC_FASTCHAN_BASE, 32,
+        RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET, highest_freq);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_cppc_write_reg_denied(void)
+{
+    QTestState *qts;
+    uint32_t write_desired_perf[] = { RPMI_CPPC_DESIRED_PERF, 0, 31, 0 };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    rpmi_send_request(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_WRITE_REG,
+                      RPMI_MSG_NORMAL_REQUEST, write_desired_perf,
+                      ARRAY_SIZE(write_desired_perf));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CPPC, RPMI_CPPC_SRV_WRITE_REG,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, RPMI_ERR_DENIED);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_sysmsi_attrs(void)
+{
+    QTestState *qts;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_GET_ATTRIBUTES,
+                      RPMI_MSG_NORMAL_REQUEST, NULL, 0);
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_GET_ATTRIBUTES, 4 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==,
+                    RPMI_SYS_NUM_MSI);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_sysmsi_rejects_bad_addr(void)
+{
+    QTestState *qts;
+    uint32_t request[] = { RPMI_SYS_MSI_SHUTDOWN_INDEX, 0, 0, 0x1234 };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_SET_MSI_TARGET,
+                      RPMI_MSG_NORMAL_REQUEST, request, ARRAY_SIZE(request));
+
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_SET_MSI_TARGET, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==,
+                    RPMI_ERR_INVALID_ADDR);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_sysmsi_msi_attrs_and_state(void)
+{
+    QTestState *qts;
+    uint32_t msi_index = RPMI_SYS_MSI_SHUTDOWN_INDEX;
+    uint32_t set_state[] = {
+        RPMI_SYS_MSI_SHUTDOWN_INDEX, RPMI_SYSMSI_MSI_STATE_ENABLE
+    };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_GET_MSI_ATTRIBUTES,
+                      RPMI_MSG_NORMAL_REQUEST, &msi_index, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_GET_MSI_ATTRIBUTES,
+                    7 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0);
+    char name[9];
+    for (size_t i = 0; i < sizeof(name) - 1; i++) {
+        name[i] = qtest_readb(qts, rpmi_response_base + 20 + i);
+    }
+    name[sizeof(name) - 1] = '\0';
+    g_assert_cmpstr(name, ==, "shutdown");
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_SET_MSI_STATE,
+                      RPMI_MSG_NORMAL_REQUEST, set_state,
+                      ARRAY_SIZE(set_state));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_SET_MSI_STATE, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_GET_MSI_STATE,
+                      RPMI_MSG_NORMAL_REQUEST, &msi_index, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_GET_MSI_STATE, 2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==,
+                    RPMI_SYSMSI_MSI_STATE_ENABLE);
+
+    qtest_quit(qts);
+}
+
+static void rpmi_sysmsi_set_state(QTestState *qts, uint32_t msi_index,
+                                  uint32_t state)
+{
+    uint32_t set_state[] = { msi_index, state };
+
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_SET_MSI_STATE,
+                      RPMI_MSG_NORMAL_REQUEST, set_state,
+                      ARRAY_SIZE(set_state));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_SET_MSI_STATE, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+}
+
+static void rpmi_sysmsi_expect_state(QTestState *qts, uint32_t msi_index,
+                                     uint32_t state)
+{
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_GET_MSI_STATE,
+                      RPMI_MSG_NORMAL_REQUEST, &msi_index, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_GET_MSI_STATE, 2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, state);
+}
+
+static void test_rpmi_sysmsi_powerdown_injects_pending(void)
+{
+    QTestState *qts;
+    uint32_t msi_index = RPMI_SYS_MSI_SHUTDOWN_INDEX;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_sysmsi_set_state(qts, msi_index, RPMI_SYSMSI_MSI_STATE_ENABLE);
+
+    qtest_qmp_assert_success(qts, "{ 'execute': 'system_powerdown' }");
+    qtest_qmp_eventwait(qts, "POWERDOWN");
+
+    rpmi_sysmsi_expect_state(qts, msi_index,
+                             RPMI_SYSMSI_MSI_STATE_ENABLE |
+                             RPMI_SYSMSI_MSI_STATE_PENDING);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_sysmsi_suspend_injects_pending(void)
+{
+    QTestState *qts;
+    uint32_t msi_index = RPMI_SYS_MSI_SUSPEND_INDEX;
+    uint32_t suspend_request[] = { 0, 0, 0x80000000, 0 };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic -smp 1");
+    rpmi_sysmsi_set_state(qts, msi_index, RPMI_SYSMSI_MSI_STATE_ENABLE);
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_SUSPEND,
+                      RPMI_SYSSUSP_SRV_SYSTEM_SUSPEND,
+                      RPMI_MSG_NORMAL_REQUEST, suspend_request,
+                      ARRAY_SIZE(suspend_request));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_SUSPEND,
+                    RPMI_SYSSUSP_SRV_SYSTEM_SUSPEND, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    qtest_qmp_eventwait(qts, "SUSPEND");
+    qtest_qmp_assert_success(qts, "{ 'execute': 'system_wakeup' }");
+    qtest_qmp_eventwait(qts, "WAKEUP");
+    rpmi_sysmsi_expect_state(qts, msi_index,
+                             RPMI_SYSMSI_MSI_STATE_ENABLE |
+                             RPMI_SYSMSI_MSI_STATE_PENDING);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_sysmsi_target_roundtrip(void)
+{
+    QTestState *qts;
+    uint32_t set_target[] = {
+        RPMI_SYS_MSI_SHUTDOWN_INDEX, RPMI_IMSIC_S_BASE, 0, 0x1234
+    };
+    uint32_t get_target[] = { RPMI_SYS_MSI_SHUTDOWN_INDEX };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_SET_MSI_TARGET,
+                      RPMI_MSG_NORMAL_REQUEST, set_target,
+                      ARRAY_SIZE(set_target));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_SET_MSI_TARGET, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                      RPMI_SYSMSI_SRV_GET_MSI_TARGET,
+                      RPMI_MSG_NORMAL_REQUEST, get_target,
+                      ARRAY_SIZE(get_target));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_SYSTEM_MSI,
+                    RPMI_SYSMSI_SRV_GET_MSI_TARGET, 4 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==,
+                    RPMI_IMSIC_S_BASE);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==, 0x1234);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_clock_rates(void)
+{
+    QTestState *qts;
+    uint32_t rate_query[] = { 0, 0 };
+    uint32_t clock_id = 0;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK,
+                      RPMI_CLK_SRV_GET_SUPPORTED_RATES,
+                      RPMI_MSG_NORMAL_REQUEST, rate_query,
+                      ARRAY_SIZE(rate_query));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK,
+                    RPMI_CLK_SRV_GET_SUPPORTED_RATES,
+                    10 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==, 3);
+    g_assert_cmphex(rpmi_response_word(qts, 4), ==, 0x22222222);
+    g_assert_cmphex(rpmi_response_word(qts, 5), ==, 0x11111111);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, &clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0x22222222);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0x11111111);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_clock_commands(void)
+{
+    QTestState *qts;
+    uint32_t clock_id = 0;
+    uint32_t clock_config[] = { 2, 0 };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_NUM_CLOCKS,
+                      RPMI_MSG_NORMAL_REQUEST, NULL, 0);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_NUM_CLOCKS,
+                    2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, VIRT_RPMI_CLOCK_COUNT);
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_ATTRIBUTES,
+                      RPMI_MSG_NORMAL_REQUEST, &clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_ATTRIBUTES,
+                    8 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 1);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 3);
+    g_assert_cmphex(rpmi_response_word(qts, 3), ==, 100);
+    char name[7];
+    for (size_t i = 0; i < sizeof(name) - 1; i++) {
+        name[i] = qtest_readb(qts, rpmi_response_base + 24 + i);
+    }
+    name[sizeof(name) - 1] = '\0';
+    g_assert_cmpstr(name, ==, "clock0");
+
+    qtest_system_reset(qts);
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_CONFIG,
+                      RPMI_MSG_NORMAL_REQUEST, clock_config,
+                      ARRAY_SIZE(clock_config));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_CONFIG,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_CONFIG,
+                      RPMI_MSG_NORMAL_REQUEST, clock_config, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_CONFIG,
+                    2 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0);
+
+    uint32_t bad_rate[] = { 0, 0, 0, 0 };
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, bad_rate,
+                      ARRAY_SIZE(bad_rate));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==,
+                    RPMI_ERR_INVALID_PARAM);
+
+    uint32_t invalid_clock_config[] = { VIRT_RPMI_CLOCK_COUNT, 1 };
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_CONFIG,
+                      RPMI_MSG_NORMAL_REQUEST, invalid_clock_config,
+                      ARRAY_SIZE(invalid_clock_config));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_CONFIG,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==,
+                    RPMI_ERR_INVALID_PARAM);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_clock_down_rate_margin(void)
+{
+    QTestState *qts;
+    uint32_t clock_id = 0;
+    uint32_t within_margin[] = {
+        clock_id, RPMI_CLK_RATE_MATCH_ROUND_DOWN, 0x22222122, 0x11111111
+    };
+    uint32_t outside_margin[] = {
+        clock_id, RPMI_CLK_RATE_MATCH_ROUND_DOWN, 0x22222121, 0x11111111
+    };
+    uint32_t round_up[] = {
+        clock_id, RPMI_CLK_RATE_MATCH_ROUND_UP, 0x33333333, 0x22222222
+    };
+    uint32_t above_max[] = {
+        clock_id, RPMI_CLK_RATE_MATCH_ROUND_UP, 0xcccccccd, 0xbbbbbbbb
+    };
+    uint32_t parent_rate[] = {
+        1, RPMI_CLK_RATE_MATCH_ROUND_DOWN, 0xaaaaaaaa, 0x99999999
+    };
+    uint32_t child_clock_id = 3;
+    uint64_t child_rate;
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, ",aia=aplic-imsic");
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, within_margin,
+                      ARRAY_SIZE(within_margin));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, &clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0x22222222);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0x11111111);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, outside_margin,
+                      ARRAY_SIZE(outside_margin));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, RPMI_ERR_INVALID_PARAM);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, &clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0x22222222);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0x11111111);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, round_up,
+                      ARRAY_SIZE(round_up));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, &clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    g_assert_cmphex(rpmi_response_word(qts, 1), ==, 0x44444444);
+    g_assert_cmphex(rpmi_response_word(qts, 2), ==, 0x33333333);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, above_max,
+                      ARRAY_SIZE(above_max));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, RPMI_ERR_INVALID_PARAM);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, parent_rate,
+                      ARRAY_SIZE(parent_rate));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_SET_RATE,
+                    sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
+    rpmi_send_request(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                      RPMI_MSG_NORMAL_REQUEST, &child_clock_id, 1);
+    rpmi_expect_ack(qts, RPMI_SRVGRP_CLOCK, RPMI_CLK_SRV_GET_RATE,
+                    3 * sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+    child_rate = rpmi_response_u64(qts, 1);
+    g_assert_cmpuint(child_rate, !=, 0);
+    g_assert_true(child_rate == 0x1111111122222222ULL ||
+                  child_rate == 0x2222222233333333ULL ||
+                  child_rate == 0x3333333344444444ULL ||
+                  child_rate == 0x4444444455555555ULL ||
+                  child_rate == 0x5555555566666666ULL ||
+                  child_rate == 0x6666666677777777ULL);
+
+    qtest_quit(qts);
+}
+
+static void test_rpmi_logging_log_data(void)
+{
+    QTestState *qts;
+    uint32_t log_data[] = { 1, 3, 0x11223344, 0x55667788, 0x99aabbcc };
+
+    qts = rpmi_qtest_init(&virt_rpmi_machine, "");
+    rpmi_send_request(qts, RPMI_SRVGRP_LOGGING,
+                      RPMI_LOGGING_SRV_LOG_DATA,
+                      RPMI_MSG_NORMAL_REQUEST, log_data,
+                      ARRAY_SIZE(log_data));
+    rpmi_expect_ack(qts, RPMI_SRVGRP_LOGGING,
+                    RPMI_LOGGING_SRV_LOG_DATA, sizeof(uint32_t));
+    g_assert_cmphex(rpmi_response_word(qts, 0), ==, 0);
+
     qtest_quit(qts);
 }
 
@@ -987,6 +1796,8 @@ int main(int argc, char **argv)
                        test_rpmi_syssusp_resume_address);
         qtest_add_func("/riscv/rpmi/fdt/service-nodes",
                        test_rpmi_virt_fdt_service_nodes);
+        qtest_add_func("/riscv/rpmi/fdt/without-imsic",
+                       test_rpmi_virt_fdt_without_imsic);
         qtest_add_func("/riscv/rpmi/machine/realize-off",
                        test_rpmi_machine_realize_off);
         qtest_add_func("/riscv/rpmi/machine/rejects-too-many-harts",
@@ -995,6 +1806,8 @@ int main(int argc, char **argv)
                        test_rpmi_base_platform_info);
         qtest_add_func("/riscv/rpmi/base/probe-service-groups",
                        test_rpmi_base_probe_service_groups);
+        qtest_add_func("/riscv/rpmi/base/probe-sysmsi-without-imsic",
+                       test_rpmi_base_probe_sysmsi_without_imsic);
         qtest_add_func("/riscv/rpmi/sysreset/attrs",
                        test_rpmi_sysreset_attrs);
         qtest_add_func("/riscv/rpmi/sysreset/shutdown",
@@ -1025,6 +1838,42 @@ int main(int argc, char **argv)
                        test_rpmi_hsm_hart_control);
         qtest_add_func("/riscv/rpmi/syssusp/attrs-and-suspend",
                        test_rpmi_syssusp_attrs_and_suspend);
+        qtest_add_func("/riscv/rpmi/cppc/hart-list",
+                       test_rpmi_cppc_hart_list);
+        qtest_add_func("/riscv/rpmi/cppc/read-nominal-perf",
+                       test_rpmi_cppc_read_nominal_perf);
+        qtest_add_func("/riscv/rpmi/cppc/invalid-hart",
+                       test_rpmi_cppc_invalid_hart);
+        qtest_add_func("/riscv/rpmi/cppc/fast-channel-region",
+                       test_rpmi_cppc_fast_channel_region);
+        qtest_add_func("/riscv/rpmi/cppc/fast-channel-offset",
+                       test_rpmi_cppc_fast_channel_offset);
+        qtest_add_func("/riscv/rpmi/cppc/counters-and-depth",
+                       test_rpmi_cppc_counters_and_depth);
+        qtest_add_func("/riscv/rpmi/cppc/fast-channel-perf-update",
+                       test_rpmi_cppc_fast_channel_perf_update);
+        qtest_add_func("/riscv/rpmi/cppc/write-reg-denied",
+                       test_rpmi_cppc_write_reg_denied);
+        qtest_add_func("/riscv/rpmi/sysmsi/attrs",
+                       test_rpmi_sysmsi_attrs);
+        qtest_add_func("/riscv/rpmi/sysmsi/rejects-bad-addr",
+                       test_rpmi_sysmsi_rejects_bad_addr);
+        qtest_add_func("/riscv/rpmi/sysmsi/msi-attrs-and-state",
+                       test_rpmi_sysmsi_msi_attrs_and_state);
+        qtest_add_func("/riscv/rpmi/sysmsi/powerdown-injects-pending",
+                       test_rpmi_sysmsi_powerdown_injects_pending);
+        qtest_add_func("/riscv/rpmi/sysmsi/suspend-injects-pending",
+                       test_rpmi_sysmsi_suspend_injects_pending);
+        qtest_add_func("/riscv/rpmi/sysmsi/target-roundtrip",
+                       test_rpmi_sysmsi_target_roundtrip);
+        qtest_add_func("/riscv/rpmi/clock/commands",
+                       test_rpmi_clock_commands);
+        qtest_add_func("/riscv/rpmi/clock/down-rate-margin",
+                       test_rpmi_clock_down_rate_margin);
+        qtest_add_func("/riscv/rpmi/clock/rates",
+                       test_rpmi_clock_rates);
+        qtest_add_func("/riscv/rpmi/logging/log-data",
+                       test_rpmi_logging_log_data);
     }
 
     if (qtest_has_machine("riscv-server-ref")) {
