@@ -42,8 +42,10 @@ void riscv_rpmi_fdt_add_mbox(void *fdt,
     qemu_fdt_add_subnode(fdt, name);
     qemu_fdt_setprop_string(fdt, name, "compatible", "riscv,rpmi-shmem-mbox");
     qemu_fdt_setprop_cell(fdt, name, "riscv,slot-size", RPMI_QUEUE_SLOT_SIZE);
-    qemu_fdt_setprop_cell(fdt, name, "riscv,p2a-doorbell-sysmsi-index",
-                          RPMI_SYS_MSI_P2A_DB_INDEX);
+    if (cfg->has_p2a_doorbell_sysmsi) {
+        qemu_fdt_setprop_cell(fdt, name, "riscv,p2a-doorbell-sysmsi-index",
+                              RPMI_SYS_MSI_P2A_DB_INDEX);
+    }
     qemu_fdt_setprop_cell(fdt, name, "#mbox-cells", 1);
 
     if (cfg->p2a_req_size) {
@@ -158,4 +160,16 @@ void riscv_rpmi_fdt_add_sbi_mpxy_sysmsi(void *fdt, uint32_t *phandle,
     qemu_fdt_setprop_cells(fdt, name, "interrupts-extended",
                            sysmsi_phandle, RPMI_SYS_MSI_SUSPEND_INDEX);
     g_free(name);
+}
+
+void riscv_rpmi_fdt_add_sbi_mpxy_clock(void *fdt,
+                                       uint32_t mpxy_mbox_phandle)
+{
+    g_autofree char *name = g_strdup("/rpmi-clk");
+
+    qemu_fdt_add_subnode(fdt, name);
+    qemu_fdt_setprop_string(fdt, name, "compatible", "riscv,rpmi-clock");
+    qemu_fdt_setprop_cell(fdt, name, "#clock-cells", 1);
+    qemu_fdt_setprop_cells(fdt, name, "mboxes", mpxy_mbox_phandle,
+                           RISCV_RPMI_SBI_MPXY_CLOCK_CHANNEL, 0x0);
 }

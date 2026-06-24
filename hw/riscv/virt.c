@@ -780,6 +780,13 @@ static const RiscvRpmiServiceConfig virt_rpmi_services[] = {
         .service_group = RPMI_SRVGRP_CPPC,
     },
     {
+        .node_name = "clock",
+        .compatible = "riscv,rpmi-mpxy-clock",
+        .service_group = RPMI_SRVGRP_CLOCK,
+        .has_mpxy_channel = true,
+        .mpxy_channel = RISCV_RPMI_SBI_MPXY_CLOCK_CHANNEL,
+    },
+    {
         .node_name = "sysmsi",
         .compatible = "riscv,rpmi-mpxy-system-msi",
         .service_group = RPMI_SRVGRP_SYSTEM_MSI,
@@ -791,7 +798,7 @@ static const RiscvRpmiServiceConfig virt_rpmi_services[] = {
 static uint32_t virt_rpmi_service_count(RISCVVirtState *s)
 {
     return s->aia_type == VIRT_AIA_TYPE_APLIC_IMSIC ?
-           ARRAY_SIZE(virt_rpmi_services) : ARRAY_SIZE(virt_rpmi_services) - 1;
+           ARRAY_SIZE(virt_rpmi_services) : ARRAY_SIZE(virt_rpmi_services) - 2;
 }
 
 static void virt_rpmi_system_reset(void)
@@ -848,6 +855,8 @@ static void create_fdt_rpmi(RISCVVirtState *s, uint32_t *phandle,
         .a2p_req_size = VIRT_RPMI_A2P_REQ_SIZE,
         .p2a_req_size = VIRT_RPMI_P2A_REQ_SIZE,
         .doorbell_size = s->memmap[VIRT_RPMI_DOORBELL].size,
+        .has_p2a_doorbell_sysmsi =
+            s->aia_type == VIRT_AIA_TYPE_APLIC_IMSIC,
     };
 
     riscv_rpmi_fdt_add_mbox(MACHINE(s)->fdt, &cfg, phandle,
@@ -858,6 +867,8 @@ static void create_fdt_rpmi(RISCVVirtState *s, uint32_t *phandle,
                                          msi_phandle, &mpxy_mbox_handle);
         riscv_rpmi_fdt_add_sbi_mpxy_sysmsi(MACHINE(s)->fdt, phandle,
                                            msi_phandle, mpxy_mbox_handle);
+        riscv_rpmi_fdt_add_sbi_mpxy_clock(MACHINE(s)->fdt,
+                                          mpxy_mbox_handle);
     }
 
     for (i = 0; i < virt_rpmi_service_count(s); i++) {

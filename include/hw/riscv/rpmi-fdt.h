@@ -16,6 +16,7 @@
 typedef struct RiscvRpmiServiceConfig RiscvRpmiServiceConfig;
 
 #define RISCV_RPMI_SBI_MPXY_SYSMSI_CHANNEL 0x1000
+#define RISCV_RPMI_SBI_MPXY_CLOCK_CHANNEL  0x1001
 
 typedef struct RiscvRpmiFdtMboxConfig {
     hwaddr shmem_base;
@@ -23,6 +24,7 @@ typedef struct RiscvRpmiFdtMboxConfig {
     uint32_t a2p_req_size;
     uint32_t p2a_req_size;
     uint32_t doorbell_size;
+    bool has_p2a_doorbell_sysmsi;
 } RiscvRpmiFdtMboxConfig;
 
 void riscv_rpmi_fdt_add_mbox(void *fdt,
@@ -39,5 +41,7 @@ void riscv_rpmi_fdt_add_sbi_mpxy_mbox(void *fdt, uint32_t *phandle,
 void riscv_rpmi_fdt_add_sbi_mpxy_sysmsi(void *fdt, uint32_t *phandle,
                                         uint32_t msi_phandle,
                                         uint32_t mpxy_mbox_phandle);
+void riscv_rpmi_fdt_add_sbi_mpxy_clock(void *fdt,
+                                       uint32_t mpxy_mbox_phandle);
 
 #endif
