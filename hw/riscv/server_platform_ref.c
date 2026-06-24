@@ -331,6 +331,13 @@ static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
         .compatible = "riscv,rpmi-cppc",
         .service_group = RPMI_SRVGRP_CPPC,
     },
+    {
+        .node_name = "sysmsi",
+        .compatible = "riscv,rpmi-mpxy-system-msi",
+        .service_group = RPMI_SRVGRP_SYSTEM_MSI,
+        .has_mpxy_channel = true,
+        .mpxy_channel = RISCV_RPMI_SBI_MPXY_SYSMSI_CHANNEL,
+    },
 };
 
 static void rvserver_ref_rpmi_system_reset(void)
@@ -362,6 +369,8 @@ static RiscvRpmiConfig rvserver_ref_rpmi_config(
         .machine_ops = &rvserver_ref_rpmi_machine_ops,
         .hart_ids = hart_ids,
         .hart_count = hart_count,
+        .sysmsi_msi_base = s->memmap[RVSERVER_IMSIC_S].base,
+        .sysmsi_msi_size = s->memmap[RVSERVER_IMSIC_S].size,
         .cppc_fastchan_base = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].base,
         .cppc_fastchan_size = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].size,
         .cppc_perf_request_offset = 0,
@@ -373,19 +382,26 @@ static RiscvRpmiConfig rvserver_ref_rpmi_config(
     };
 }
 
-static void create_fdt_rpmi(RISCVServerRefMachineState *s, uint32_t *phandle)
+static void create_fdt_rpmi(RISCVServerRefMachineState *s, uint32_t *phandle,
+                            uint32_t msi_phandle)
 {
     uint32_t rpmi_mbox_handle;
+    uint32_t mpxy_mbox_handle;
     RiscvRpmiFdtMboxConfig cfg = {
         .shmem_base = s->memmap[RVSERVER_RPMI_SHMEM].base,
         .doorbell_base = s->memmap[RVSERVER_RPMI_DOORBELL].base,
         .a2p_req_size = RVSERVER_RPMI_A2P_REQ_SIZE,
         .p2a_req_size = RVSERVER_RPMI_P2A_REQ_SIZE,
         .doorbell_size = s->memmap[RVSERVER_RPMI_DOORBELL].size,
+        .has_p2a_doorbell_sysmsi = true,
     };
 
     riscv_rpmi_fdt_add_mbox(MACHINE(s)->fdt, &cfg, phandle,
                             &rpmi_mbox_handle);
+    riscv_rpmi_fdt_add_sbi_mpxy_mbox(MACHINE(s)->fdt, phandle, true,
+                                     msi_phandle, &mpxy_mbox_handle);
+    riscv_rpmi_fdt_add_sbi_mpxy_sysmsi(MACHINE(s)->fdt, phandle,
+                                       msi_phandle, mpxy_mbox_handle);
 
     for (uint32_t i = 0; i < ARRAY_SIZE(rvserver_ref_rpmi_services); i++) {
         riscv_rpmi_fdt_add_service_node(MACHINE(s)->fdt,
@@ -421,7 +437,7 @@ static void finalize_fdt(RISCVServerRefMachineState *s)
 
 #ifdef CONFIG_LIBRPMI
     if (s->have_rpmi) {
-        create_fdt_rpmi(s, &phandle);
+        create_fdt_rpmi(s, &phandle, msi_pcie_phandle);
     }
 #endif
     riscv_create_fdt_syscon(ms->fdt, &phandle,
