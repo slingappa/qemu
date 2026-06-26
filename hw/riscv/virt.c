@@ -780,6 +780,11 @@ static const RiscvRpmiServiceConfig virt_rpmi_services[] = {
         .service_group = RPMI_SRVGRP_CPPC,
     },
     {
+        .node_name = "logging",
+        .compatible = "riscv,rpmi-logging",
+        .service_group = RPMI_SRVGRP_LOGGING,
+    },
+    {
         .node_name = "clock",
         .compatible = "riscv,rpmi-mpxy-clock",
         .service_group = RPMI_SRVGRP_CLOCK,
