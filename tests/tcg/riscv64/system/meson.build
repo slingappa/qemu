@@ -100,6 +100,13 @@ tests += {
   }
 }
 
+tests += {
+  'test-smmpt.S': {
+    'cflags': cflags + ['-march=rv64gcv'],
+    'qemu_args': ['-cpu', 'rv64,x-smmpt=true', qemu_args],
+  }
+}
+
 if 'qemu-system-riscv64' in emulators
   tcg_tests += {
     'riscv64-softmmu': {
