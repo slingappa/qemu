@@ -22,6 +22,13 @@ tests += {
   },
 }
 
+tests += {
+  'test-smmpt34.S': {
+    'cflags': cflags + ['-march=rv32gcv'],
+    'qemu_args': ['-cpu', 'rv32,x-smmpt=true', qemu_args],
+  }
+}
+
 if 'qemu-system-riscv32' in emulators
   tcg_tests += {
     'riscv32-softmmu': {
