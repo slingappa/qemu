@@ -104,6 +104,16 @@ tests += {
   'test-smmpt.S': {
     'cflags': cflags + ['-march=rv64gcv'],
     'qemu_args': ['-cpu', 'rv64,x-smmpt=true', qemu_args],
+  },
+
+  'test-smmpt52.S': {
+    'cflags': cflags + ['-march=rv64gcv'],
+    'qemu_args': ['-cpu', 'rv64,x-smmpt=true', qemu_args],
+  },
+
+  'test-smmpt64.S': {
+    'cflags': cflags + ['-march=rv64gcv'],
+    'qemu_args': ['-cpu', 'rv64,x-smmpt=true', qemu_args],
   }
 }
 
