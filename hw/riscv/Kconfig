@@ -103,6 +103,7 @@ config RISCV_SERVER_PLATFORM_REF
     select RISCV_NUMA
     select SDHCI
     select SERIAL_MM
+    select RISCV_RPMI if LIBRPMI
 
 config SHAKTI_C
     bool
