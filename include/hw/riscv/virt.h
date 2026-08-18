@@ -52,7 +52,8 @@ struct RISCVVirtState {
     DeviceState *irqchip[VIRT_SOCKETS_MAX];
     PFlashCFI01 *flash[2];
     FWCfgState *fw_cfg;
-
+    /* RERI DRAM Error Bank Device */
+    DeviceState *reri_dram_error_device;
     int fdt_size;
     bool have_aclint;
     bool have_reri;
