@@ -22,6 +22,12 @@
 #include "hw/riscv/riscv_reri_hart_dev.h"
 #include "hw/riscv/riscv_reri_helper.h"
 
+/* Enable RERI DRAM debug output */
+#define DEBUG_RERI_DRAM 1
+#define RERI_DEBUG(fmt, ...) do { if (DEBUG_RERI_DRAM) \
+                  qemu_log_mask(LOG_GUEST_ERROR, "===== [%s:%d] " fmt, \
+                  __func__, __LINE__, ##__VA_ARGS__); } while(0)
+
 
 static void coroutine_fn riscv_error_inject(void *opaque);
 
@@ -97,7 +103,7 @@ static MemTxResult riscv_reri_hart_write_impl(void *opaque, hwaddr addr,
     }
 
     if (clrsts) {
-	    qemu_irq_lower(s->irqs[IRQ_HIGH_PRIORITY]);
+	    qemu_irq_lower(s->irqs[IRQ_LOW_PRIORITY]);
     }
 
     return MEMTX_OK;
@@ -121,10 +127,16 @@ static void coroutine_fn riscv_error_inject(void *opaque)
     }
     qemu_mutex_unlock(&s->lock);
 
+/*
     if (rc == RISCV_RERI_INJECT_LOW) {
         qemu_irq_raise(s->irqs[IRQ_LOW_PRIORITY]);
     } else if (rc == RISCV_RERI_INJECT_HIGH) {
         qemu_irq_raise(s->irqs[IRQ_HIGH_PRIORITY]);
+    }
+*/
+    if (rc == RISCV_RERI_INJECT_LOW || rc == RISCV_RERI_INJECT_HIGH) {
+        RERI_DEBUG("Inject low priority interrupt\n");
+        qemu_irq_raise(s->irqs[IRQ_LOW_PRIORITY]);
     }
 }
 
@@ -154,6 +166,8 @@ static void riscv_reri_hart_realize(DeviceState *dev, Error **errp)
 
 #define NR_RECORDS_PER_HART 1
 
+    RERI_DEBUG("Start\n");
+    RERI_DEBUG("qdev_init_gpio_out\n");
     qdev_init_gpio_out(dev, s->irqs, RISCV_RERI_IRQS);
 
     cpu_state = cpu_by_arch_id(s->hartid);
@@ -172,21 +186,24 @@ static void riscv_reri_hart_realize(DeviceState *dev, Error **errp)
                           s, TYPE_RISCV_RERI_HART_DEV, RISCV_RERI_DEV_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
 
-    sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_HIGH_PRIORITY]);
+    RERI_DEBUG("sysbus_init_irq IRQ_LOW_PRIORITY\n");
     sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_LOW_PRIORITY]);
+    //sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_LOW_PRIORITY]);
 
-    if (riscv_cpu_claim_interrupts(cpu, MIP_RASHIP) < 0) {
+    RERI_DEBUG("riscv_cpu_claim_interrupts(cpu, MIP_RASLOP)\n");
+    if (riscv_cpu_claim_interrupts(cpu, MIP_RASLOP) < 0) {
             fprintf(stderr, "%s: Already claimed MIP_RASHIP\n", __func__);
             exit(1);
     }
 
-    if (riscv_cpu_claim_interrupts(cpu, MIP_RASLOP) < 0) {
-            fprintf(stderr, "%s: Already claimed MIP_RASLOP\n", __func__);
-            exit(1);
-    }
+    //if (riscv_cpu_claim_interrupts(cpu, MIP_RASLOP) < 0) {
+    //        fprintf(stderr, "%s: Already claimed MIP_RASLOP\n", __func__);
+    //        exit(1);
+    //}
 
     s->co = qemu_coroutine_create(riscv_error_inject, s);
     qemu_mutex_init(&s->lock);
+    RERI_DEBUG("End\n");
 }
 
 static void riscv_reri_hart_reset(Object *obj, ResetType type)
@@ -196,10 +213,12 @@ static void riscv_reri_hart_reset(Object *obj, ResetType type)
 static void riscv_reri_hart_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
+    RERI_DEBUG("Start\n");
     dc->realize = riscv_reri_hart_realize;
     device_class_set_props(dc, riscv_reri_hart_properties);
     ResettableClass *rc = RESETTABLE_CLASS(klass);
     rc->phases.enter = riscv_reri_hart_reset;
+    RERI_DEBUG("End\n");
 }
 
 static const TypeInfo riscv_reri_hart_info = {
@@ -219,11 +238,13 @@ DeviceState *riscv_reri_hart_create(hwaddr addr, uint32_t hartid)
 
     qdev_prop_set_uint32(dev, "hartid", hartid);
 
+    RERI_DEBUG("Creating Hart device at address: 0x%lx\n", addr);
     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
     sysbus_mmio_map(SYS_BUS_DEVICE(dev), 0, addr);
 
-    qdev_connect_gpio_out(dev, 0, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_LOW));
-    qdev_connect_gpio_out(dev, 1, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
+    //qdev_connect_gpio_out(dev, 0, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_LOW));
+    RERI_DEBUG("  Connecting HART %d GPIO (HIGH priority)\n", hartid);
+    qdev_connect_gpio_out(dev, 0, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
 
     return dev;
 }
