@@ -22,13 +22,6 @@
 #include "hw/riscv/riscv_reri_hart_dev.h"
 #include "hw/riscv/riscv_reri_helper.h"
 
-/* Enable RERI DRAM debug output */
-#define DEBUG_RERI_DRAM 1
-#define RERI_DEBUG(fmt, ...) do { if (DEBUG_RERI_DRAM) \
-                  qemu_log_mask(LOG_GUEST_ERROR, "===== [%s:%d] " fmt, \
-                  __func__, __LINE__, ##__VA_ARGS__); } while(0)
-
-
 static void coroutine_fn riscv_error_inject(void *opaque);
 
 int riscv_reri_inject(void *opaque, int record, vaddr addr, uint64_t info)

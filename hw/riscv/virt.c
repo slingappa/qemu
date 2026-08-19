@@ -70,12 +70,6 @@
 
 #include "aia.h"
 
-/* Enable RERI DRAM debug output */
-#define DEBUG_RERI_DRAM 1
-#define RERI_DEBUG(fmt, ...) do { if (DEBUG_RERI_DRAM) \
-        qemu_log_mask(LOG_GUEST_ERROR, "===== [%s:%d] " fmt, \
-        __func__, __LINE__, ##__VA_ARGS__); } while(0)
-
 /* KVM AIA only supports APLIC MSI. APLIC Wired is always emulated by QEMU. */
 static bool virt_use_kvm_aia_aplic_imsic(RISCVVirtAIAType aia_type)
 {

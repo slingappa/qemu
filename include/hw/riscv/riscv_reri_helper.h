@@ -16,7 +16,19 @@
 #ifndef __RISCV_RERI_HELPER_H
 #define __RISCV_RERI_HELPER_H
 
+#include "qemu/log.h"
 #include "riscv_reri_regs.h"
+
+#ifndef DEBUG_RERI
+#define DEBUG_RERI 0
+#endif
+
+#define RERI_DEBUG(fmt, ...) do { \
+    if (DEBUG_RERI) { \
+        qemu_log_mask(LOG_GUEST_ERROR, "===== [%s:%d] " fmt, \
+                      __func__, __LINE__, ##__VA_ARGS__); \
+    } \
+} while (0)
 
 enum {
     RISCV_RERI_INJECT_WAIT,  /* Wait one tick and try again. */

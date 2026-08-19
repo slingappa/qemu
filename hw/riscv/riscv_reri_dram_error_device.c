@@ -22,12 +22,6 @@
 #define RERI_DRAM_IMP_ID        0xd23d
 #define RERI_DRAM_NR_RECORDS    1
 
-/* Enable RERI DRAM debug output */
-#define DEBUG_RERI_DRAM 1
-#define RERI_DEBUG(fmt, ...) do { if (DEBUG_RERI_DRAM) \
-                  qemu_log_mask(LOG_GUEST_ERROR, "===== [%s:%d] " fmt, \
-                  __func__, __LINE__, ##__VA_ARGS__); } while(0)
-
 static void coroutine_fn riscv_reri_dram_error_inject(void *opaque);
 
 static uint8_t riscv_reri_dram_error_code(const DRAMError *dram_err)
