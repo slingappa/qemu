@@ -1322,16 +1322,16 @@ static void virt_machine_init(MachineState *machine)
             cpu = cpu_by_arch_id(base_hartid + i);
             rvcpu = RISCV_CPU(cpu);
 
-            RERI_DEBUG("riscv_cpu_claim_interrupts(rvcpu, MIP_RASHIP)\n");
-            if (riscv_cpu_claim_interrupts(rvcpu, MIP_RASHIP) < 0) {
-                fprintf(stderr, "%s: Already claimed MIP_RASHIP\n", __func__);
-                RERI_DEBUG("Already claimed MIP_RASHIP\n");
+            RERI_DEBUG("riscv_cpu_claim_interrupts(rvcpu, MIP_RASLOP)\n");
+            if (riscv_cpu_claim_interrupts(rvcpu, MIP_RASLOP) < 0) {
+                fprintf(stderr, "%s: Already claimed MIP_RASLOP\n", __func__);
+                RERI_DEBUG("Already claimed MIP_RASLOP\n");
 		exit(1);
             }
 
             RERI_DEBUG("Connecting HART %d GPIO (HIGH priority)\n", i);
-            /* Connect DRAM GPIO output 0 (HIGH_PRIORITY) to HART GPIO input 0 */
-            qdev_connect_gpio_out(s->reri_dram_error_device, 1,
+            /* Connect DRAM GPIO output 0 (LOW_PRIORITY) to HART GPIO input 1 */
+            qdev_connect_gpio_out(s->reri_dram_error_device, 0,
                                  qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
         }
         RERI_DEBUG("RERI initialization complete\n");

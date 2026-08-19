@@ -147,7 +147,7 @@ static MemTxResult riscv_reri_dram_error_write_impl(void *opaque, hwaddr addr,
 
     if (clrsts) {
         RERI_DEBUG("qemu_irq_lower\n");
-        qemu_irq_lower(s->irqs[RISCV_RERI_DRAM_IRQ_HIGH_PRIORITY]);
+        qemu_irq_lower(s->irqs[RISCV_RERI_DRAM_IRQ_LOW_PRIORITY]);
     }
 
     RERI_DEBUG("End\n");
@@ -175,8 +175,8 @@ static void coroutine_fn riscv_reri_dram_error_inject(void *opaque)
     qemu_mutex_unlock(&s->lock);
 
     if (rc == RISCV_RERI_INJECT_LOW || rc == RISCV_RERI_INJECT_HIGH) {
-        RERI_DEBUG("Inject high priority interrupt\n");
-        qemu_irq_raise(s->irqs[RISCV_RERI_DRAM_IRQ_HIGH_PRIORITY]);
+        RERI_DEBUG("Inject low priority interrupt\n");
+        qemu_irq_raise(s->irqs[RISCV_RERI_DRAM_IRQ_LOW_PRIORITY]);
     }
     RERI_DEBUG("End\n");
 }
@@ -217,9 +217,9 @@ static void riscv_reri_dram_error_realize(DeviceState *dev, Error **errp)
                           s, TYPE_RISCV_RERI_DRAM_ERROR_DEVICE,
                           RISCV_RERI_DRAM_ERROR_DEV_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
-    RERI_DEBUG("sysbus_init_irq RISCV_RERI_DRAM_IRQ_HIGH_PRIORITY\n");
+    RERI_DEBUG("sysbus_init_irq RISCV_RERI_DRAM_IRQ_LOW_PRIORITY\n");
     sysbus_init_irq(SYS_BUS_DEVICE(dev),
-                    &s->irqs[RISCV_RERI_DRAM_IRQ_HIGH_PRIORITY]);
+                    &s->irqs[RISCV_RERI_DRAM_IRQ_LOW_PRIORITY]);
 
     s->co = qemu_coroutine_create(riscv_reri_dram_error_inject, s);
     qemu_mutex_init(&s->lock);

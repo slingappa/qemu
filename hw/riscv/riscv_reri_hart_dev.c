@@ -96,7 +96,7 @@ static MemTxResult riscv_reri_hart_write_impl(void *opaque, hwaddr addr,
     }
 
     if (clrsts) {
-	    qemu_irq_lower(s->irqs[IRQ_LOW_PRIORITY]);
+	    qemu_irq_lower(s->irqs[IRQ_HIGH_PRIORITY]);
     }
 
     return MEMTX_OK;
@@ -128,8 +128,8 @@ static void coroutine_fn riscv_error_inject(void *opaque)
     }
 */
     if (rc == RISCV_RERI_INJECT_LOW || rc == RISCV_RERI_INJECT_HIGH) {
-        RERI_DEBUG("Inject low priority interrupt\n");
-        qemu_irq_raise(s->irqs[IRQ_LOW_PRIORITY]);
+        RERI_DEBUG("Inject high priority interrupt\n");
+        qemu_irq_raise(s->irqs[IRQ_HIGH_PRIORITY]);
     }
 }
 
@@ -179,12 +179,12 @@ static void riscv_reri_hart_realize(DeviceState *dev, Error **errp)
                           s, TYPE_RISCV_RERI_HART_DEV, RISCV_RERI_DEV_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(dev), &s->iomem);
 
-    RERI_DEBUG("sysbus_init_irq IRQ_LOW_PRIORITY\n");
-    sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_LOW_PRIORITY]);
+    RERI_DEBUG("sysbus_init_irq IRQ_HIGH_PRIORITY\n");
+    sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_HIGH_PRIORITY]);
     //sysbus_init_irq(SYS_BUS_DEVICE(dev), &s->irqs[IRQ_LOW_PRIORITY]);
 
-    RERI_DEBUG("riscv_cpu_claim_interrupts(cpu, MIP_RASLOP)\n");
-    if (riscv_cpu_claim_interrupts(cpu, MIP_RASLOP) < 0) {
+    RERI_DEBUG("riscv_cpu_claim_interrupts(cpu, MIP_RASHIP)\n");
+    if (riscv_cpu_claim_interrupts(cpu, MIP_RASHIP) < 0) {
             fprintf(stderr, "%s: Already claimed MIP_RASHIP\n", __func__);
             exit(1);
     }
@@ -237,7 +237,7 @@ DeviceState *riscv_reri_hart_create(hwaddr addr, uint32_t hartid)
 
     //qdev_connect_gpio_out(dev, 0, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_LOW));
     RERI_DEBUG("  Connecting HART %d GPIO (HIGH priority)\n", hartid);
-    qdev_connect_gpio_out(dev, 0, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
+    qdev_connect_gpio_out(dev, 1, qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
 
     return dev;
 }
