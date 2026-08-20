@@ -65,7 +65,7 @@
 #include "hw/riscv/riscv_reri_hart_dev.h"
 #include "hw/riscv/trace-encoder.h"
 #include "hw/riscv/trace-ram-sink.h"
-#include "hw/riscv/riscv_reri_dram_error_device.h"
+#include "hw/riscv/riscv_reri_dram_dev.h"
 #include "hw/riscv/riscv_reri_hart_dev.h"
 
 #include "aia.h"
@@ -534,7 +534,6 @@ static void create_fdt_reri_harts(RISCVVirtState *s, const MemMapEntry *memmap,
     int socket_count = riscv_socket_count(ms);
     int i;
 
-    RERI_DEBUG("Start\n");
     for (int socket = (socket_count - 1); socket >= 0; socket--) {
         for (i = 0; i < ms->smp.cpus; i++) {
             g_autofree char *cpu_name = g_strdup_printf("/cpus/cpu@%d",
@@ -560,7 +559,6 @@ static void create_fdt_reri_harts(RISCVVirtState *s, const MemMapEntry *memmap,
     qemu_fdt_setprop_cell(ms->fdt, name, "notif-type", 1);
 
     g_free(name);
-    RERI_DEBUG("End\n");
 }
 
 static void create_fdt_reri_dram(RISCVVirtState *s, const MemMapEntry *memmap,
@@ -570,24 +568,17 @@ static void create_fdt_reri_dram(RISCVVirtState *s, const MemMapEntry *memmap,
     MachineState *mc = MACHINE(s);
     uint32_t src_id;
 
-    RERI_DEBUG("Start\n");
-
     name = g_strdup_printf("/chosen/opensbi-config/ras-agent-0/dram@%lx",
                            (long)memmap[VIRT_RERI_BANK_DRAM].base);
     qemu_fdt_add_subnode(mc->fdt, name);
     qemu_fdt_setprop_string(mc->fdt, name, "compatible", "riscv,reri-dram");
     qemu_fdt_setprop_sized_cells(mc->fdt, name, "reg",
         2, memmap[VIRT_RERI_BANK_DRAM].base, 2, memmap[VIRT_RERI_BANK_DRAM].size);
-    RERI_DEBUG("DRAM base: 0x%lx, size: 0x%lx\n",
-             memmap[VIRT_RERI_BANK_DRAM].base, memmap[VIRT_RERI_BANK_DRAM].size);
-
     src_id = ++(*sid);
     qemu_fdt_setprop_cell(mc->fdt, name, "sse-event-id", svec);
     qemu_fdt_setprop_cell(mc->fdt, name, "source-id", src_id);
     qemu_fdt_setprop_cell(mc->fdt, name, "notif-type", 1);
     g_free(name);
-
-    RERI_DEBUG("End\n");
 }
 
 static void create_fdt_apei_res_mem(RISCVVirtState *s, const MemMapEntry *memmap,
@@ -642,8 +633,6 @@ static void create_reri_nodes(RISCVVirtState *s, uint32_t *phandle)
     uint32_t reri_res_mem_phandle = 0, src_ids = 0;
     uint64_t ghes_mem_addr;
 
-    RERI_DEBUG("Start\n");
-
     ghes_mem_addr = riscv_compute_apei_addr(virt_memmap[VIRT_DRAM].base,
                                             virt_memmap[VIRT_DRAM].size,
                                             0, /* at the end of DRAM */
@@ -659,11 +648,8 @@ static void create_reri_nodes(RISCVVirtState *s, uint32_t *phandle)
 
     create_fdt_reri_base_node(s, reri_res_mem_phandle);
     create_fdt_reri_harts(s, virt_memmap, LOCAL_SSE_RAS_EVT, &src_ids);
-    RERI_DEBUG("HART error source nodes created, src_ids: %d\n", src_ids);
 
     create_fdt_reri_dram(s, virt_memmap, GLOBAL_SSE_RAS_EVT, &src_ids);
-    RERI_DEBUG("DRAM error source nodes created, src_ids: %d\n", src_ids);
-    RERI_DEBUG("End\n");
 }
 
 static void create_fdt_iommu(RISCVVirtState *s, uint16_t bdf)
@@ -1092,9 +1078,6 @@ static void virt_machine_init(MachineState *machine)
     CPUState *cpu = NULL;
     RISCVCPU *rvcpu = NULL;
 
-    RERI_DEBUG("Start\n");
-    RERI_DEBUG("have_reri: %d\n", s->have_reri);
-
     s->memmap = virt_memmap;
 
     /* Check socket count limit */
@@ -1130,10 +1113,6 @@ static void virt_machine_init(MachineState *machine)
             error_report("can't find hart count for socket%d", i);
             exit(1);
         }
-
-        RERI_DEBUG("base_hartid: %d\n", base_hartid);
-        RERI_DEBUG("hart_count: %d\n", hart_count);
-        RERI_DEBUG("Creating %d RERI HART devices...\n", hart_count);
 
         object_initialize_child(OBJECT(machine), soc_name, &s->soc[i],
                                 TYPE_RISCV_HART_ARRAY);
@@ -1297,44 +1276,34 @@ static void virt_machine_init(MachineState *machine)
         }
 
         for (i = 0; i < hart_count; i++) {
-            RERI_DEBUG("Creating Hart device at 0x%lx\n",
-                     s->memmap[VIRT_RERI_BANK_HARTS].base + (i * RISCV_RERI_DEV_SIZE));
             /* RERI HART device emulator */
             riscv_reri_hart_create((s->memmap[VIRT_RERI_BANK_HARTS].base + (i * RISCV_RERI_DEV_SIZE)),
                                    base_hartid + i);
         }
 
-        RERI_DEBUG("Creating RERI DRAM error device at 0x%lx\n",
-                 s->memmap[VIRT_RERI_BANK_DRAM].base);
         /* RERI DRAM Error Bank device (system-wide) */
-        s->reri_dram_error_device = riscv_reri_dram_error_device_create(
+        s->reri_dram_dev = riscv_reri_dram_dev_create(
             s->memmap[VIRT_RERI_BANK_DRAM].base);
 
-        if (!s->reri_dram_error_device) {
+        if (!s->reri_dram_dev) {
             error_report("Failed to create RERI DRAM error bank device");
             exit(1);
         }
 
-        RERI_DEBUG("Connecting GPIO interrupts...\n");
         /* Connect DRAM device GPIO to HART devices */
         for (i = 0; i < hart_count; i++) {
-
             cpu = cpu_by_arch_id(base_hartid + i);
             rvcpu = RISCV_CPU(cpu);
 
-            RERI_DEBUG("riscv_cpu_claim_interrupts(rvcpu, MIP_RASLOP)\n");
             if (riscv_cpu_claim_interrupts(rvcpu, MIP_RASLOP) < 0) {
                 fprintf(stderr, "%s: Already claimed MIP_RASLOP\n", __func__);
-                RERI_DEBUG("Already claimed MIP_RASLOP\n");
 		exit(1);
             }
 
-            RERI_DEBUG("Connecting HART %d GPIO (HIGH priority)\n", i);
             /* Connect DRAM GPIO output 0 (LOW_PRIORITY) to HART GPIO input 1 */
-            qdev_connect_gpio_out(s->reri_dram_error_device, 0,
+            qdev_connect_gpio_out(s->reri_dram_dev, 0,
                                  qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
         }
-        RERI_DEBUG("RERI initialization complete\n");
     }
 
     /* VirtIO MMIO devices */

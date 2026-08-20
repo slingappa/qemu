@@ -1,7 +1,7 @@
 /*
  * Generic DRAM Error Classification for RERI-Style Fault Emulation
  *
- * Copyright (c) 2026 Qualcomm, Inc.
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
  *
  * Author: Hrishikesh Karanjikar <hkaranji@qti.qualcomm.com>
  *
