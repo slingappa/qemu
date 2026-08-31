@@ -28,11 +28,11 @@ static enum vmsbmc_error handle_b2p_logging(struct vmsbmc_context *cntx,
         logging_info = info->logging_info;
     }
 
-    data[0] = logging_info.type;
-    data[1] = logging_info.len;
-    data[2] = logging_info.data[0];
-    data[3] = logging_info.data[1];
-    data[4] = logging_info.data[2];
+    data[0] = vmsbmc_to_xe32(cntx->trans->is_be, logging_info.type);
+    data[1] = vmsbmc_to_xe32(cntx->trans->is_be, logging_info.len);
+    data[2] = vmsbmc_to_xe32(cntx->trans->is_be, logging_info.data[0]);
+    data[3] = vmsbmc_to_xe32(cntx->trans->is_be, logging_info.data[1]);
+    data[4] = vmsbmc_to_xe32(cntx->trans->is_be, logging_info.data[2]);
     ret->out_data_len = 20;
 
 #ifdef DEBUG
