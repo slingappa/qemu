@@ -3989,6 +3989,8 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.mimpid = VEYRON_V1_MIMPID,
 
         .cfg.max_satp_mode = VM_1_10_SV48,
+
+        .num_triggers = 6,
     ),
 
     DEFINE_RISCV_CPU(TYPE_RISCV_CPU_VEYRON_V2, TYPE_RISCV_VENDOR_CPU,
@@ -4063,6 +4065,8 @@ static const TypeInfo riscv_cpu_type_infos[] = {
         .cfg.mimpid = VEYRON_V2_MIMPID,
 
         .cfg.max_satp_mode = VM_1_10_SV48,
+
+        .num_triggers = 6,
     ),
 
     DEFINE_RISCV_CPU(TYPE_RISCV_CPU_VEYRON_E2, TYPE_RISCV_CPU_VEYRON_V2,
@@ -4271,6 +4275,8 @@ static const TypeInfo riscv_cpu_type_infos[] = {
          */
         .cfg.ext_sdtrig = true,
         .cfg.ext_sdext = true,
+
+        .num_triggers = 6,
 
         /* Misc.
          * TODO: check additional ISA extensions we should add
