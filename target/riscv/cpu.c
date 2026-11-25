@@ -4126,11 +4126,8 @@ static const TypeInfo riscv_cpu_type_infos[] = {
          * - RVWMO (Weak memory ordering model) - always true in QEMU
          */
 
-        /*
-         * TODO: Zibi (Branch on immediate compare) - N.A, someone from Bytedance
-         * seems to have patches:
-         * https://riscv.atlassian.net/wiki/spaces/USXX/pages/599261201/Branch+with+Immediate+Zibi+Ratification+Plan
-         */
+        /* Zibi (Branch on immediate compare) */
+        .cfg.ext_zibi = true,
 
         /*- Zihintntl  (Non-temporal hints; "real" non-nop implementation)
           - Zabha (Byte/halfword atomics)
