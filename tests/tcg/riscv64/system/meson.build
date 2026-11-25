@@ -114,7 +114,12 @@ tests += {
   'test-smmpt64.S': {
     'cflags': cflags + ['-march=rv64gcv'],
     'qemu_args': ['-cpu', 'rv64,x-smmpt=true', qemu_args],
-  }
+  },
+
+  'test-zibi.S': {
+    'cflags': cflags + ['-march=rv64gcv'],
+    'qemu_args': ['-cpu', 'rv64,zibi=on', qemu_args],
+  },
 }
 
 if 'qemu-system-riscv64' in emulators
