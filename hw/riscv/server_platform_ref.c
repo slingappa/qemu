@@ -760,6 +760,7 @@ static void rvserver_ref_machine_class_init(ObjectClass *oc, const void *data)
     HotplugHandlerClass *hc = HOTPLUG_HANDLER_CLASS(oc);
     static const char * const valid_cpu_types[] = {
         TYPE_RISCV_CPU_RVSERVER_REF,
+        TYPE_RISCV_CPU_VEYRON_V4,
         NULL
     };
 
