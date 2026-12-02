@@ -67,12 +67,12 @@
 #define SYSCON_RESET                           0x1
 #define SYSCON_POWEROFF                        0x2
 
-#define RVSERVER_PLATFORM_BUS_NUM_IRQS         8
-
 #define RVSERVER_SDHCI_XIN_CLK                 100000000
 #define RVSERVER_SDHCI_AHB_CLK                 100000000
 #define RVSERVER_SDHCI_SPEC_VERSION            3
 #define RVSERVER_SDHCI_CAPABILITIES            0x280737ec6481
+
+#define RVSERVER_PLATFORM_BUS_NUM_IRQS         8
 
 #define TYPE_RISCV_SERVER_REF_MACHINE MACHINE_TYPE_NAME("riscv-server-ref")
 OBJECT_DECLARE_SIMPLE_TYPE(RISCVServerRefMachineState, RISCV_SERVER_REF_MACHINE)
