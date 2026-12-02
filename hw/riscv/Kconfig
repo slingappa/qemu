@@ -101,6 +101,7 @@ config RISCV_SERVER_PLATFORM_REF
     select RISCV_NUMA
     select SERIAL_MM
     select RISCV_DEVICE_COMMON
+    select SDHCI
 
 config SHAKTI_C
     bool

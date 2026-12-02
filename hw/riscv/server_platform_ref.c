@@ -23,6 +23,7 @@
 #include "hw/ide/ahci-pci.h"
 #include "hw/pci/pci.h"
 #include "hw/pci-host/gpex.h"
+#include "hw/sd/sdhci.h"
 #include "hw/core/sysbus-fdt.h"
 #include "hw/riscv/riscv_hart.h"
 #include "hw/riscv/boot.h"
@@ -68,6 +69,11 @@
 
 #define RVSERVER_PLATFORM_BUS_NUM_IRQS         8
 
+#define RVSERVER_SDHCI_XIN_CLK                 100000000
+#define RVSERVER_SDHCI_AHB_CLK                 100000000
+#define RVSERVER_SDHCI_SPEC_VERSION            3
+#define RVSERVER_SDHCI_CAPABILITIES            0x280737ec6481
+
 #define TYPE_RISCV_SERVER_REF_MACHINE MACHINE_TYPE_NAME("riscv-server-ref")
 OBJECT_DECLARE_SIMPLE_TYPE(RISCVServerRefMachineState, RISCV_SERVER_REF_MACHINE)
 
@@ -105,12 +111,14 @@ enum {
     RVSERVER_PCIE_PIO,
     RVSERVER_PLATFORM_BUS,
     RVSERVER_PCIE_ECAM,
-    RVSERVER_PCIE_MMIO_HIGH
+    RVSERVER_PCIE_MMIO_HIGH,
+    RVSERVER_SDHCI0
 };
 
 enum {
     RVSERVER_UART0_IRQ = 10,
     RVSERVER_RTC_IRQ   = 11,
+    RVSERVER_SDHCI0_IRQ = 12,
     RVSERVER_PCIE_IRQ  = 32, /* 32 to 35 */
     IOMMU_SYS_IRQ      = 36, /* 36 to 39 */
     RVSERVER_PLATFORM_BUS_IRQ = 40, /* 40 to 47 */
@@ -149,6 +157,7 @@ static const MemMapEntry rvserver_ref_memmap[] = {
     [RVSERVER_APLIC_M] =        {  0xc000000, APLIC_SIZE(RVSERVER_CPUS_MAX) },
     [RVSERVER_APLIC_S] =        {  0xd000000, APLIC_SIZE(RVSERVER_CPUS_MAX) },
     [RVSERVER_UART0] =          { 0x10000000,         0x100 },
+    [RVSERVER_SDHCI0] =         { 0x10040000,       0x10000 },
     [RVSERVER_FLASH] =          { 0x20000000,     0x4000000 },
     [RVSERVER_IMSIC_M] =        { 0x24000000, RVSERVER_IMSIC_MAX_SIZE },
     [RVSERVER_IMSIC_S] =        { 0x28000000, RVSERVER_IMSIC_MAX_SIZE },
@@ -327,6 +336,10 @@ static void finalize_fdt(RISCVServerRefMachineState *s)
     riscv_create_fdt_rtc(ms->fdt, &rvserver_ref_memmap[RVSERVER_RTC],
                          RVSERVER_RTC_IRQ, AIA_TYPE_APLIC_IMSIC,
                          irq_mmio_phandle);
+    riscv_create_fdt_sdhci(ms->fdt, &s->memmap[RVSERVER_SDHCI0],
+                           RVSERVER_SDHCI0_IRQ, AIA_TYPE_APLIC_IMSIC,
+                           irq_mmio_phandle, &phandle,
+                           RVSERVER_SDHCI_XIN_CLK, RVSERVER_SDHCI_AHB_CLK);
 }
 
 static void create_fdt(RISCVServerRefMachineState *s,
@@ -487,6 +500,9 @@ static void rvserver_ref_machine_init(MachineState *machine)
     MemoryRegion *mask_rom = g_new(MemoryRegion, 1);
     MemoryRegion *reset_syscon_io = g_new(MemoryRegion, 1);
     DeviceState *mmio_irqchip, *pcie_irqchip;
+    DeviceState *sdhci, *card;
+    SysBusDevice *sdhci_bus;
+    DriveInfo *dinfo;
     int i, base_hartid, hart_count;
     int socket_count = riscv_socket_count(machine);
     int imsic_bits;
@@ -622,6 +638,23 @@ static void rvserver_ref_machine_init(MachineState *machine)
 
     sysbus_create_simple("goldfish_rtc", memmap[RVSERVER_RTC].base,
         qdev_get_gpio_in(mmio_irqchip, RVSERVER_RTC_IRQ));
+
+    sdhci = qdev_new(TYPE_S3C_SDHCI);
+    qdev_prop_set_uint8(sdhci, "sd-spec-version", RVSERVER_SDHCI_SPEC_VERSION);
+    qdev_prop_set_uint64(sdhci, "capareg", RVSERVER_SDHCI_CAPABILITIES);
+    sdhci_bus = SYS_BUS_DEVICE(sdhci);
+    sysbus_realize_and_unref(sdhci_bus, &error_fatal);
+    sysbus_mmio_map(sdhci_bus, 0, memmap[RVSERVER_SDHCI0].base);
+    sysbus_connect_irq(sdhci_bus, 0,
+        qdev_get_gpio_in(mmio_irqchip, RVSERVER_SDHCI0_IRQ));
+
+    dinfo = drive_get(IF_SD, 0, 0);
+    card = qdev_new(TYPE_SD_CARD);
+    qdev_prop_set_drive_err(card, "drive",
+                            dinfo ? blk_by_legacy_dinfo(dinfo) : NULL,
+                            &error_fatal);
+    qdev_realize_and_unref(card, qdev_get_child_bus(sdhci, "sd-bus"),
+                           &error_fatal);
 
     for (i = 0; i < ARRAY_SIZE(s->flash); i++) {
         /* Map legacy -drive if=pflash to machine properties */

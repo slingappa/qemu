@@ -135,4 +135,8 @@ void riscv_create_fdt_uart(void *fdt, const MemMapEntry *uart_mem,
 void riscv_create_fdt_rtc(void *fdt, const MemMapEntry *rtc_mem,
                           int rtc_irq, int aia_type,
                           uint32_t irq_phandle);
+void riscv_create_fdt_sdhci(void *fdt, const MemMapEntry *sdhci_mem,
+                            int sdhci_irq, int aia_type,
+                            uint32_t irq_phandle, uint32_t *next_phandle,
+                            uint32_t xin_clk_freq, uint32_t ahb_clk_freq);
 #endif

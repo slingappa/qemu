@@ -840,3 +840,48 @@ void riscv_create_fdt_rtc(void *fdt, const MemMapEntry *rtc_mem,
         qemu_fdt_setprop_cells(fdt, name, "interrupts", rtc_irq, 0x4);
     }
 }
+
+void riscv_create_fdt_sdhci(void *fdt, const MemMapEntry *sdhci_mem,
+                            int sdhci_irq, int aia_type,
+                            uint32_t irq_phandle, uint32_t *next_phandle,
+                            uint32_t xin_clk_freq, uint32_t ahb_clk_freq)
+{
+    static const char clock_names[] = "clk_xin\0clk_ahb";
+    uint32_t xin_clk = (*next_phandle)++;
+    uint32_t ahb_clk = (*next_phandle)++;
+    g_autofree char *xin_name = g_strdup_printf(
+        "/soc/sdhci_xin_clk_%" HWADDR_PRIx, sdhci_mem->base);
+    g_autofree char *ahb_name = g_strdup_printf(
+        "/soc/sdhci_ahb_clk_%" HWADDR_PRIx, sdhci_mem->base);
+    g_autofree char *name = g_strdup_printf("/soc/mmc@%" HWADDR_PRIx,
+                                            sdhci_mem->base);
+
+    qemu_fdt_add_subnode(fdt, xin_name);
+    qemu_fdt_setprop_cell(fdt, xin_name, "phandle", xin_clk);
+    qemu_fdt_setprop_string(fdt, xin_name, "clock-output-names", "clk_xin");
+    qemu_fdt_setprop_cell(fdt, xin_name, "clock-frequency", xin_clk_freq);
+    qemu_fdt_setprop_string(fdt, xin_name, "compatible", "fixed-clock");
+    qemu_fdt_setprop_cell(fdt, xin_name, "#clock-cells", 0);
+
+    qemu_fdt_add_subnode(fdt, ahb_name);
+    qemu_fdt_setprop_cell(fdt, ahb_name, "phandle", ahb_clk);
+    qemu_fdt_setprop_string(fdt, ahb_name, "clock-output-names", "clk_ahb");
+    qemu_fdt_setprop_cell(fdt, ahb_name, "clock-frequency", ahb_clk_freq);
+    qemu_fdt_setprop_string(fdt, ahb_name, "compatible", "fixed-clock");
+    qemu_fdt_setprop_cell(fdt, ahb_name, "#clock-cells", 0);
+
+    qemu_fdt_add_subnode(fdt, name);
+    qemu_fdt_setprop_string(fdt, name, "compatible", "arasan,sdhci-8.9a");
+    qemu_fdt_setprop_sized_cells(fdt, name, "reg",
+                                 2, sdhci_mem->base,
+                                 2, sdhci_mem->size);
+    qemu_fdt_setprop_cell(fdt, name, "interrupt-parent", irq_phandle);
+    if (aia_type == AIA_TYPE_NONE) {
+        qemu_fdt_setprop_cell(fdt, name, "interrupts", sdhci_irq);
+    } else {
+        qemu_fdt_setprop_cells(fdt, name, "interrupts", sdhci_irq, 0x4);
+    }
+    qemu_fdt_setprop_cells(fdt, name, "clocks", xin_clk, ahb_clk);
+    qemu_fdt_setprop(fdt, name, "clock-names",
+                     clock_names, sizeof(clock_names));
+}
