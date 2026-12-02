@@ -178,8 +178,6 @@ static const MemMapEntry virt_memmap[] = {
     [VIRT_DRAM] =         { 0x80000000,           0x0 },
 };
 
-#define APEI_MEM_SZ			0x80000UL
-
 /* PCIe high mmio is fixed for RV32 */
 #define VIRT32_HIGH_PCIE_MMIO_BASE  0x300000000ULL
 #define VIRT32_HIGH_PCIE_MMIO_SIZE  (4 * GiB)
@@ -627,6 +625,8 @@ static void create_fdt_reri_base_node(RISCVVirtState *s, uint32_t rm_handle)
     g_free(name);
 }
 
+#define APEI_MEM_SZ			0x80000UL
+
 static void create_reri_nodes(RISCVVirtState *s, uint32_t *phandle)
 {
     MachineState *ms = MACHINE(s);
@@ -650,31 +650,6 @@ static void create_reri_nodes(RISCVVirtState *s, uint32_t *phandle)
     create_fdt_reri_harts(s, virt_memmap, LOCAL_SSE_RAS_EVT, &src_ids);
 
     create_fdt_reri_dram(s, virt_memmap, GLOBAL_SSE_RAS_EVT, &src_ids);
-}
-
-static void create_fdt_iommu(RISCVVirtState *s, uint16_t bdf)
-{
-    const char comp[] = "riscv,pci-iommu";
-    void *fdt = MACHINE(s)->fdt;
-    uint32_t iommu_phandle;
-    g_autofree char *iommu_node = NULL;
-    g_autofree char *pci_node = NULL;
-
-    pci_node = g_strdup_printf("/soc/pci@%"HWADDR_PRIx,
-                               s->memmap[VIRT_PCIE_ECAM].base);
-    iommu_node = g_strdup_printf("%s/iommu@%x", pci_node, bdf);
-    iommu_phandle = qemu_fdt_alloc_phandle(fdt);
-    qemu_fdt_add_subnode(fdt, iommu_node);
-
-    qemu_fdt_setprop(fdt, iommu_node, "compatible", comp, sizeof(comp));
-    qemu_fdt_setprop_cell(fdt, iommu_node, "#iommu-cells", 1);
-    qemu_fdt_setprop_cell(fdt, iommu_node, "phandle", iommu_phandle);
-    qemu_fdt_setprop_cells(fdt, iommu_node, "reg",
-                           bdf << 8, 0, 0, 0, 0);
-    qemu_fdt_setprop_cells(fdt, pci_node, "iommu-map",
-                           0, iommu_phandle, 0, bdf,
-                           bdf + 1, iommu_phandle, bdf + 1, 0xffff - bdf);
-    s->pci_iommu_bdf = bdf;
 }
 
 static void create_fdt_rvtrace(RISCVVirtState *s)
@@ -733,6 +708,31 @@ static void create_fdt_rvtrace(RISCVVirtState *s)
             qemu_fdt_setprop_cell(ms->fdt, ep, "remote-endpoint", rs_phandle);
         }
     }
+}
+
+static void create_fdt_iommu(RISCVVirtState *s, uint16_t bdf)
+{
+    const char comp[] = "riscv,pci-iommu";
+    void *fdt = MACHINE(s)->fdt;
+    uint32_t iommu_phandle;
+    g_autofree char *iommu_node = NULL;
+    g_autofree char *pci_node = NULL;
+
+    pci_node = g_strdup_printf("/soc/pci@%"HWADDR_PRIx,
+                               s->memmap[VIRT_PCIE_ECAM].base);
+    iommu_node = g_strdup_printf("%s/iommu@%x", pci_node, bdf);
+    iommu_phandle = qemu_fdt_alloc_phandle(fdt);
+    qemu_fdt_add_subnode(fdt, iommu_node);
+
+    qemu_fdt_setprop(fdt, iommu_node, "compatible", comp, sizeof(comp));
+    qemu_fdt_setprop_cell(fdt, iommu_node, "#iommu-cells", 1);
+    qemu_fdt_setprop_cell(fdt, iommu_node, "phandle", iommu_phandle);
+    qemu_fdt_setprop_cells(fdt, iommu_node, "reg",
+                           bdf << 8, 0, 0, 0, 0);
+    qemu_fdt_setprop_cells(fdt, pci_node, "iommu-map",
+                           0, iommu_phandle, 0, bdf,
+                           bdf + 1, iommu_phandle, bdf + 1, 0xffff - bdf);
+    s->pci_iommu_bdf = bdf;
 }
 
 static void finalize_fdt(RISCVVirtState *s)
@@ -1259,9 +1259,6 @@ static void virt_machine_init(MachineState *machine)
     s->fw_cfg = create_fw_cfg(machine, s->memmap[VIRT_FW_CFG].base);
     rom_set_fw(s->fw_cfg);
 
-    /* SiFive Test MMIO device */
-    sifive_test_create(s->memmap[VIRT_TEST].base);
-
     if (s->have_reri) {
         base_hartid = riscv_socket_first_hartid(machine, 0);
         if (base_hartid < 0) {
@@ -1305,6 +1302,9 @@ static void virt_machine_init(MachineState *machine)
                                  qdev_get_gpio_in(DEVICE(rvcpu), IRQ_RAS_HIGH));
         }
     }
+
+    /* SiFive Test MMIO device */
+    sifive_test_create(s->memmap[VIRT_TEST].base);
 
     /* VirtIO MMIO devices */
     for (i = 0; i < VIRTIO_COUNT; i++) {

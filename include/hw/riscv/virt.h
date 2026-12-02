@@ -56,7 +56,6 @@ struct RISCVVirtState {
     DeviceState *reri_dram_dev;
     int fdt_size;
     bool have_aclint;
-    bool have_reri;
     RISCVVirtAIAType aia_type;
     int aia_guests;
     char *oem_id;
@@ -69,6 +68,7 @@ struct RISCVVirtState {
     uint16_t pci_iommu_bdf;
     uint16_t num_sources;
 
+    bool have_reri;
     bool trace_log;
     bool trace_dryrun;
 };
