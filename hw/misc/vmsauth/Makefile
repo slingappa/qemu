@@ -10,7 +10,10 @@ MAKEFLAGS += -r --no-print-directory
 TARGET ?= native
 
 # Build for DEBUG (y) / RELEASE (n) (default)
-BUILD_DEBUG ?= n
+VMSAUTH_DEBUG ?= n
+
+VERSION := $(shell git rev-parse --short HEAD)
+DATE    := $(shell date +%Y-%m-%d)
 
 # Readlink -f requires GNU readlink
 ifeq ($(shell uname -s), Darwin)
@@ -74,16 +77,19 @@ CC		=	clang
 AR		=	llvm-ar
 LD		=	ld.lld
 OBJCOPY		=	llvm-objcopy
+AS 		= 	clang
 else
 ifdef CROSS_COMPILE
 CC		=	$(CROSS_COMPILE)gcc
 AR		=	$(CROSS_COMPILE)ar
 LD		=	$(CROSS_COMPILE)ld
+AS		=	$(CROSS_COMPILE)as
 OBJCOPY		=	$(CROSS_COMPILE)objcopy
 else
 CC		?=	gcc
 AR		?=	ar
 LD		?=	ld
+AS		?=	as
 OBJCOPY		?=	objcopy
 endif
 endif
@@ -104,21 +110,27 @@ include $(env-object-mks)
 include $(test-object-mks)
 
 # Setup list of objects and elfs
-lib-objs-path-y  = $(foreach obj, $(lib-objs-y), $(build_dir)/lib/$(obj))
+mbedtls-lib-objs-path-y = $(foreach obj, $(mbedtls-lib-objs-y), $(build_dir)/lib/$(obj))
+vmsauth-lib-objs-path-y = $(foreach obj, $(vmsauth-lib-objs-y), $(build_dir)/lib/$(obj))
 env-objs-path-y  = $(foreach obj, $(env-objs-y), $(build_dir)/target/native/$(obj))
 test-objs-path-y = $(foreach elf, $(test-elfs-y), $(foreach obj, $($(elf)-objs-y), $(build_dir)/$(obj)))
 test-elfs-path-y = $(foreach elf, $(test-elfs-y), $(build_dir)/test/$(elf).elf)
 
+ver-obj-path = $(build_dir)/verdata.o
+
 # Setup list of deps files for objects
-deps-y = $(lib-objs-path-y:.o=.dep)
+deps-y  = $(mbedtls-lib-objs-path-y:.o=.dep)
+deps-y += $(vmsauth-lib-objs-path-y:.o=.dep)
 
 ifeq ($(TARGET), native)
+ifeq ($(VMSAUTH_TESTS), y)
 deps-y += $(env-objs-path-y:.o=.dep)
 deps-y += $(test-objs-path-y:.o=.dep)
 endif
+endif
 
 # Setup compilation commands flags
-ifeq ($(BUILD_DEBUG), y)
+ifeq ($(VMSAUTH_DEBUG), y)
 GENFLAGS	 =	-g -O0 -DVMSAUTH_DEBUG
 else
 GENFLAGS	 =	-O2 -DVMSAUTH_RELEASE
@@ -131,12 +143,13 @@ endif
 GENFLAGS	+=	-Wall -Werror
 GENFLAGS	+=	-I$(include_dir) -I$(lib_include_dir)
 GENFLAGS	+=	-I$(submodule_dir)/include
+GENFLAGS	+=	-I$(submodule_dir)/library
 GENFLAGS	+=	$(target-genflags-y)
 
 CFLAGS		 =	$(GENFLAGS)
 CFLAGS		+=	$(target-cflags-y)
 CFLAGS		+=	-fno-asynchronous-unwind-tables -fno-unwind-tables
-ifneq ($(BUILD_DEBUG), y)
+ifneq ($(VMSAUTH_DEBUG), y)
 CFLAGS		+=	-fno-common -fdata-sections -ffunction-sections
 endif
 
@@ -145,7 +158,7 @@ CPPFLAGS	+=	$(target-cppflags-y)
 
 ARFLAGS		 =	rcs
 
-ifneq ($(BUILD_DEBUG), y)
+ifneq ($(VMSAUTH_DEBUG), y)
 ELFFLAGS	+=	-Wl,--gc-sections
 endif
 
@@ -217,8 +230,14 @@ compile_elf = $(CMD_PREFIX)mkdir -p `dirname $(1)`; \
 	      echo " ELF        $(subst $(build_dir)/, , $(1))"; \
 	      $(CC) $(CFLAGS) $(2) $(3) $(4) $(ELFFLAGS) $(LDFLAGS) -o $(1)
 
-lib-y = $(build_dir)/libvmsauth.a
-blobs-$(BUILD_TESTS) += $(test-elfs-path-y)
+compile_ver = $(CMD_PREFIX)mkdir -p `dirname $(1)`; \
+	      printf 'const char meta[] = "version=%s-%s";\n' "$(VERSION)" "$(DATE)" \
+	    | $(CC) $(CFLAGS) -x c - -c -o $(1)
+
+lib-y = $(build_dir)/libmbedcrypto.a $(build_dir)/libvmsauth.a
+ifeq ($(TARGET), native)
+blobs-$(VMSAUTH_TESTS) += $(test-elfs-path-y)
+endif
 
 # Use the define keyword to get a multi-line message.
 # GNU make appends ".  Stop.", so tweak the ending of our message accordingly.
@@ -229,15 +248,9 @@ Run `git submodule update --init` to fetch the submodule contents.
 This is a fatal error
 endef
 
-define submodule_lib_not_found_message
-Submodule mbedtls desired library not found.
-Run `cd lib/ext/mbedtls && make lib && cd -` to build the submodule libraries.
-This is a fatal error
-endef
-
 # Default rule "make" should always be first rule
 .PHONY: lib
-lib: submodule_presence_check submodule_lib_presence_check $(lib-y)
+lib: submodule_presence_check $(lib-y)
 
 .PHONY: all
 all: lib $(blobs-y)
@@ -249,12 +262,6 @@ tests: all
 submodule_presence_check: printdetails
 ifeq (, $(wildcard $(submodule_dir)/LICENSE))
 	$(error $(submodule_not_found_message))
-endif
-
-.PHONY: submodule_lib_presence_check
-submodule_lib_presence_check: printdetails
-ifeq (, $(wildcard $(submodule_dir)/library/libmbedcrypto.a))
-	$(error $(submodule_lib_not_found_message))
 endif
 
 .PHONY: printdetails
@@ -276,14 +283,20 @@ printdetails:
 $(build_dir)/%.elf: $(build_dir)/%.o $(test-objs-path-y) $(build_dir)/libvmsauth.a
 	$(call compile_elf,$@, $<, $(foreach obj, $($(*F)-objs-y), $(build_dir)/$(obj)), $($(*F)-cflags-y))
 
-$(build_dir)/libvmsauth.a: $(lib-objs-path-y) $(env-objs-path-y)
-	$(call combine_ar, $@, $^, $(submodule_dir)/library/libmbedcrypto.a)
+$(build_dir)/libmbedcrypto.a: $(mbedtls-lib-objs-path-y)
+	$(call combine_ar, $@, $^)
+
+$(build_dir)/libvmsauth.a: $(vmsauth-lib-objs-path-y) $(env-objs-path-y) $(ver-obj-path)
+	$(call combine_ar, $@, $^, $(build_dir)/libmbedcrypto.a)
 
 $(build_dir)/%.dep: $(src_dir)/%.c
 	$(call compile_cc_dep, $@, $<)
 
 $(build_dir)/%.o: $(src_dir)/%.c
 	$(call compile_cc, $@, $<)
+
+$(ver-obj-path):
+	$(call compile_ver,$@)
 
 # Dependency files should only be included after default rules
 # They should not be included for any "xxxconfig" or "xxxclean" rule

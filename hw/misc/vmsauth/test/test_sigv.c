@@ -76,10 +76,10 @@ int main(int argc, char *argv[])
 	char version[VMSAUTH_VERSION_STRLEN_MAX];
 
 	printf("usage: ./test_sigv.elf sha384 pubk.x pubk.y sign.r sign.s");
-	printf(" (all data must be in big-endian format)");
+	printf(" (all data must be in big-endian format).\n");
 
 	if (argc != 6) {
-		printf("\n. Please check usage and number of args.\n");
+		printf("Please check usage and number of args.\n");
 		return 0;
 	}
 

@@ -8,7 +8,14 @@
 
 #include "vmsauth_types.h"
 
-#define VMSAUTH_VERSION_STR   "v1.1"
+#define VMSAUTH_STR(x)         VMSAUTH_XSTR(x)
+#define VMSAUTH_XSTR(x)        #x
+
+#define VMSAUTH_VERSION_STR    "v" VMSAUTH_STR(VMSAUTH_VERSION_MAJOR) \
+			       "." VMSAUTH_STR(VMSAUTH_VERSION_MINOR)
+
+#define VMSAUTH_VERSION_MAJOR  1
+#define VMSAUTH_VERSION_MINOR  2
 
 #define ZSTAGE_FOOTER_MARKER  (0x00414E41544E4556ULL)	/* "VENTANA" */
 
