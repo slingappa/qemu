@@ -2027,6 +2027,8 @@ if lzo.found() and not cc.links('''
 endif
 
 librpmi = not_found
+librpmi_headers = not_found
+librpmi_runtime_loader = not_found
 if not get_option('librpmi').auto() or have_system
   librpmi = dependency('librpmi', required: get_option('librpmi'),
                        method: 'pkg-config')
@@ -2040,6 +2042,13 @@ if not get_option('librpmi').auto() or have_system
       warning('librpmi lacks the logging service group API, disabling')
     endif
   endif
+endif
+
+if librpmi.found()
+  librpmi_headers = librpmi.partial_dependency(compile_args: true)
+  librpmi_runtime_loader = dependency('gmodule-export-2.0',
+                                      version: glib_req_ver, required: true,
+                                      method: 'pkg-config')
 endif
 
 numa = not_found

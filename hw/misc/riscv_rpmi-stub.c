@@ -14,3 +14,9 @@ DeviceState *riscv_rpmi_create(const RiscvRpmiConfig *cfg G_GNUC_UNUSED,
     error_setg(errp, "RISC-V RPMI support is not compiled in");
     return NULL;
 }
+
+bool riscv_rpmi_runtime_available(Error **errp)
+{
+    error_setg(errp, "RISC-V RPMI support is not compiled in");
+    return false;
+}

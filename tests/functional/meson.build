@@ -81,6 +81,10 @@ foreach speed : ['quick', 'thorough']
                      meson.project_source_root() / 'python',
                      meson.current_source_dir(),
                      separator : ':')
+    if target_base == 'riscv64' and librpmi.found()
+      test_env.prepend('LD_LIBRARY_PATH',
+                       librpmi.get_variable(pkgconfig: 'libdir'))
+    endif
 
     # Define the GDB environment variable if gdb is available.
     if gdb.found()

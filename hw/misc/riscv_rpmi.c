@@ -19,7 +19,6 @@
 #include "system/address-spaces.h"
 #include "system/memory.h"
 #include "system/runstate.h"
-#include "librpmi.h"
 #include "librpmi_env.h"
 
 /*
@@ -646,6 +645,10 @@ DeviceState *riscv_rpmi_create(const RiscvRpmiConfig *cfg, Error **errp)
 
     if (!cfg) {
         error_setg(errp, "missing RPMI configuration");
+        return NULL;
+    }
+
+    if (!riscv_rpmi_runtime_available(errp)) {
         return NULL;
     }
 

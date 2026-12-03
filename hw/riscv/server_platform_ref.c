@@ -89,7 +89,7 @@ struct RISCVServerRefMachineState {
 
     int fdt_size;
     int aia_guests;
-    bool have_rpmi;
+    bool rpmi_enabled;
     const MemMapEntry *memmap;
 
     DeviceState *platform_bus_dev;
@@ -471,7 +471,7 @@ static void finalize_fdt(RISCVServerRefMachineState *s)
                           iommu_sys_phandle, RVSERVER_PCIE_IRQ);
 
 #ifdef CONFIG_LIBRPMI
-    if (s->have_rpmi) {
+    if (s->rpmi_enabled) {
         create_fdt_rpmi(s, &phandle, msi_pcie_phandle);
     }
 #endif
@@ -479,7 +479,7 @@ static void finalize_fdt(RISCVServerRefMachineState *s)
                             rvserver_ref_memmap[RVSERVER_RESET_SYSCON].base,
                             rvserver_ref_memmap[RVSERVER_RESET_SYSCON].size,
                             SYSCON_RESET, SYSCON_POWEROFF, false,
-                            !s->have_rpmi);
+                            !s->rpmi_enabled);
 
     riscv_create_fdt_uart(ms->fdt, &rvserver_ref_memmap[RVSERVER_UART0],
                           RVSERVER_UART0_IRQ, AIA_TYPE_APLIC_IMSIC,
@@ -685,16 +685,19 @@ static void rvserver_ref_machine_init(MachineState *machine)
     }
 
     imsic_bits = imsic_num_bits(s->aia_guests + 1);
-    if (s->have_rpmi) {
-#ifndef CONFIG_LIBRPMI
-        error_report("RISC-V RPMI support is not compiled in");
-        exit(1);
-#else
-        if (kvm_enabled()) {
-            error_report("RISC-V RPMI support is not available with KVM");
-            exit(1);
+    if (kvm_enabled()) {
+        warn_report("riscv-server-ref: RPMI is unavailable with KVM; "
+                    "continuing without RPMI");
+    } else {
+        Error *local_err = NULL;
+
+        s->rpmi_enabled = riscv_rpmi_runtime_available(&local_err);
+        if (!s->rpmi_enabled) {
+            warn_report("riscv-server-ref: RPMI is unavailable (%s); "
+                        "continuing without RPMI",
+                        error_get_pretty(local_err));
+            error_free(local_err);
         }
-#endif
     }
 
     /* Initialize sockets */
@@ -785,7 +788,7 @@ static void rvserver_ref_machine_init(MachineState *machine)
     }
 
 #ifdef CONFIG_LIBRPMI
-    if (s->have_rpmi) {
+    if (s->rpmi_enabled) {
         MachineClass *mc = MACHINE_GET_CLASS(machine);
         const CPUArchIdList *possible_cpus = mc->possible_cpu_arch_ids(machine);
         g_autofree uint32_t *rpmi_hart_ids =
@@ -856,7 +859,7 @@ static void rvserver_ref_machine_instance_init(Object *obj)
                                      "pflash1", RVSERVER_FLASH_SECTOR_SIZE);
 
     s->aia_guests = RVSERVER_IRQCHIP_DEFAULT_AIA_GUESTS;
-    s->have_rpmi = false;
+    s->rpmi_enabled = false;
 }
 
 static void rvserver_ref_machine_instance_finalize(Object *obj)
@@ -890,20 +893,6 @@ static void rvserver_ref_set_aia_guests(Object *obj, const char *val,
         error_append_hint(errp, "Valid values be between 0 and %d.\n",
                           RVSERVER_IRQCHIP_MAX_GUESTS);
     }
-}
-
-static bool rvserver_ref_get_rpmi(Object *obj, Error **errp)
-{
-    RISCVServerRefMachineState *s = RISCV_SERVER_REF_MACHINE(obj);
-
-    return s->have_rpmi;
-}
-
-static void rvserver_ref_set_rpmi(Object *obj, bool value, Error **errp)
-{
-    RISCVServerRefMachineState *s = RISCV_SERVER_REF_MACHINE(obj);
-
-    s->have_rpmi = value;
 }
 
 static const HotplugHandler *
@@ -965,12 +954,6 @@ static void rvserver_ref_machine_class_init(ObjectClass *oc, const void *data)
     sprintf(str, "Set number of guest MMIO pages for AIA IMSIC. Valid value "
                  "should be between 0 and %d.", RVSERVER_IRQCHIP_MAX_GUESTS);
     object_class_property_set_description(oc, "aia-guests", str);
-
-    object_class_property_add_bool(oc, "rpmi", rvserver_ref_get_rpmi,
-                                   rvserver_ref_set_rpmi);
-    object_class_property_set_description(
-        oc, "rpmi", "Set on/off to enable/disable RISC-V RPMI devices; "
-        "requires librpmi and is unavailable with KVM");
 
     assert(!mc->get_hotplug_handler);
     mc->get_hotplug_handler = rvserver_machine_get_hotplug_handler;
