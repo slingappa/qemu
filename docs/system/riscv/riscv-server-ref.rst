@@ -64,13 +64,12 @@ And then start QEMU with:
 RPMI support
 ------------
 
-The ``riscv-server-ref`` machine exposes RISC-V RPMI platform management when
-the ``rpmi=on`` machine option is selected and QEMU is built with librpmi
-support.  RPMI is disabled by default.  ``rpmi=off`` preserves the legacy
-device tree and keeps the board migratable.  An RPMI-enabled machine contains
-an unmigratable RPMI device, so live migration is unavailable while
-``rpmi=on`` is selected.  RPMI is unavailable with KVM and requires a build
-with librpmi.
+The ``riscv-server-ref`` machine automatically exposes RISC-V RPMI platform
+management when it can load librpmi at runtime.  An RPMI-enabled machine
+contains an unmigratable RPMI device, so live migration is unavailable.  RPMI
+is unavailable with KVM.  If librpmi cannot be loaded, QEMU reports a warning,
+continues without RPMI, and retains the legacy syscon reboot and poweroff
+nodes.
 
 The ``riscv-server-ref`` RPMI implementation exposes Base, System Reset, HSM,
 System Suspend, CPPC, Clock, System MSI, Logging, and Management Mode service
@@ -82,22 +81,23 @@ writable ``pflash1`` image is supplied, it stores EFI variables in a reserved
 1 MiB region at the end of the image so they persist across QEMU process
 restarts. Without ``pflash1``, the MM EFI variable backend is in-memory only.
 
-When ``rpmi=on`` is selected, the generated device tree advertises the RPMI
-service groups and omits the legacy syscon reboot and poweroff nodes. With the
-default ``rpmi=off`` setting, the generated device tree retains the legacy
-syscon reboot and poweroff nodes. RPMI is currently described through FDT
-only; this machine does not emit ACPI tables for the RPMI transport or service
-groups.
+When librpmi is available, the generated device tree advertises the RPMI
+service groups and omits the legacy syscon reboot and poweroff nodes. Without
+librpmi, the generated device tree retains the legacy syscon reboot and
+poweroff nodes. RPMI is currently described through FDT only; this machine
+does not emit ACPI tables for the RPMI transport or service groups.
 
 RPMI support targets the RISC-V Platform Management Interface (RPMI)
 Specification v1.0 Ratified (`server-ref RPMI v1.0 specification`_).  The
 build dependency is provided by `server-ref librpmi`_.  After installing
 librpmi, configure QEMU with ``--enable-librpmi`` or ``-Dlibrpmi=enabled`` to
-make the build fail if librpmi is unavailable.
+make the build fail if librpmi headers are unavailable.  The resulting QEMU
+binary loads ``librpmi.so.0`` when the machine is created, so the library must
+also be available through the system library search path at runtime.
 
 .. code-block:: bash
 
- qemu-system-riscv64 -M riscv-server-ref,rpmi=on \
+ qemu-system-riscv64 -M riscv-server-ref \
      -bios fw_dynamic.bin \
      -kernel EDK2.fd \
      -drive file=nvme_disk.ext2,format=raw,id=hd0,if=none \
@@ -106,12 +106,12 @@ make the build fail if librpmi is unavailable.
      -nographic
 
 For persistent RPMI MM EFI variables, provide a 32 MiB ``pflash1`` image;
-the final 1 MiB is reserved for RPMI MM storage when ``rpmi=on``:
+the final 1 MiB is reserved for RPMI MM storage when librpmi is available:
 
 .. code-block:: bash
 
     $ qemu-img create -f raw rpmi-mm-vars.fd 32M
-    $ qemu-system-riscv64 -M riscv-server-ref,rpmi=on \
+    $ qemu-system-riscv64 -M riscv-server-ref \
         -drive if=pflash,unit=1,format=raw,file=rpmi-mm-vars.fd \
         ... other args ...
 

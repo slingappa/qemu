@@ -13,12 +13,13 @@
 
 #include "exec/hwaddr.h"
 #include "hw/core/sysbus.h"
+#include "qapi/error.h"
 #include "qemu/notify.h"
 #include "qemu/timer.h"
 #include "qom/object.h"
 
 #ifdef CONFIG_LIBRPMI
-#include "librpmi.h"
+#include "hw/misc/riscv_rpmi_runtime.h"
 #else
 enum rpmi_servicegroup_id {
     RPMI_SRVGRP_SYSTEM_MSI = 0x0002,
@@ -181,5 +182,6 @@ struct RiscvRpmiState {
 };
 
 DeviceState *riscv_rpmi_create(const RiscvRpmiConfig *cfg, Error **errp);
+bool riscv_rpmi_runtime_available(Error **errp);
 
 #endif

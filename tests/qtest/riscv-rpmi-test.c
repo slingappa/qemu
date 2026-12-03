@@ -168,26 +168,6 @@ static const RiscvRpmiQTestMachine virt_rpmi_machine = {
 };
 
 static const RiscvRpmiQTestMachine rvserver_ref_rpmi_machine = {
-    .machine_opts = "riscv-server-ref,rpmi=on",
-    .shmem_base = RVSERVER_RPMI_SHMEM_BASE,
-    .doorbell_base = RVSERVER_RPMI_DOORBELL_BASE,
-    .queue_size = RPMI_RVSERVER_QUEUE_SIZE,
-    .platform_info = "QEMU RISC-V server-ref RPMI",
-    .reset_node = "/reboot",
-    .poweroff_node = "/poweroff",
-};
-
-static const RiscvRpmiQTestMachine rvserver_ref_legacy_machine = {
-    .machine_opts = "riscv-server-ref,rpmi=off",
-    .shmem_base = RVSERVER_RPMI_SHMEM_BASE,
-    .doorbell_base = RVSERVER_RPMI_DOORBELL_BASE,
-    .queue_size = RPMI_RVSERVER_QUEUE_SIZE,
-    .platform_info = "QEMU RISC-V server-ref RPMI",
-    .reset_node = "/reboot",
-    .poweroff_node = "/poweroff",
-};
-
-static const RiscvRpmiQTestMachine rvserver_ref_default_machine = {
     .machine_opts = "riscv-server-ref",
     .shmem_base = RVSERVER_RPMI_SHMEM_BASE,
     .doorbell_base = RVSERVER_RPMI_DOORBELL_BASE,
@@ -381,38 +361,6 @@ static void test_rpmi_rvserver_ref_fdt_service_nodes(void)
     rpmi_test_fdt_service_nodes(&rvserver_ref_rpmi_machine, true,
                                 RPMI_FULL_SERVICE_COUNT,
                                 " -display none -S");
-}
-
-static void rpmi_test_fdt_legacy_nodes(
-    const RiscvRpmiQTestMachine *machine)
-{
-    g_autofree char *dtb_path = NULL;
-    g_autofree char *dtb = NULL;
-    gsize dtb_size;
-    QTestState *qts;
-
-    dtb_path = g_strdup_printf("%s/riscv-rpmi-fdt-legacy-%u.dtb",
-                               g_get_tmp_dir(), (unsigned)getpid());
-    qts = rpmi_qtest_init(machine, " -display none -S");
-    qtest_qmp_assert_success(qts,
-                             "{ 'execute': 'dumpdtb', 'arguments': "
-                             "{ 'filename': %s } }", dtb_path);
-    qtest_quit(qts);
-
-    g_assert_true(g_file_get_contents(dtb_path, &dtb, &dtb_size, NULL));
-    g_assert_cmpint(fdt_check_header(dtb), ==, 0);
-    g_assert_cmpint(fdt_path_offset(dtb, machine->reset_node), >=, 0);
-    g_assert_cmpint(fdt_path_offset(dtb, machine->poweroff_node), >=, 0);
-    g_assert_cmpint(fdt_path_offset(dtb, "/soc/mailbox@110000"), ==,
-                    -FDT_ERR_NOTFOUND);
-    g_assert_cmpint(fdt_path_offset(dtb, "/soc/sysreset"), ==,
-                    -FDT_ERR_NOTFOUND);
-    g_assert_cmpint(g_remove(dtb_path), ==, 0);
-}
-
-static void test_rpmi_rvserver_ref_fdt_legacy_nodes(void)
-{
-    rpmi_test_fdt_legacy_nodes(&rvserver_ref_legacy_machine);
 }
 
 static QTestState *rpmi_qtest_init(const RiscvRpmiQTestMachine *machine,
@@ -664,25 +612,24 @@ static void test_rpmi_base_probe_sysmsi_without_imsic(void)
     qtest_quit(qts);
 }
 
-static void test_rpmi_rvserver_ref_machine_realize_off(void)
+static void test_rpmi_rvserver_ref_machine_realize(void)
 {
     QTestState *qts;
 
-    qts = rpmi_qtest_init(&rvserver_ref_legacy_machine, "");
+    qts = rpmi_qtest_init(&rvserver_ref_rpmi_machine, "");
     qtest_quit(qts);
 }
 
-static void test_rpmi_rvserver_ref_machine_realize_default(void)
+static void test_rpmi_rvserver_ref_rejects_rpmi_option(void)
 {
-    QTestState *qts;
-
-    qts = rpmi_qtest_init(&rvserver_ref_default_machine, "");
-    qtest_quit(qts);
-}
-
-static void test_rpmi_rvserver_ref_fdt_default_nodes(void)
-{
-    rpmi_test_fdt_legacy_nodes(&rvserver_ref_default_machine);
+    rpmi_expect_qemu_failure("-machine riscv-server-ref,rpmi=on "
+                             "-display none -S",
+                             "Property 'riscv-server-ref-machine.rpmi' "
+                             "not found");
+    rpmi_expect_qemu_failure("-machine riscv-server-ref,rpmi=off "
+                             "-display none -S",
+                             "Property 'riscv-server-ref-machine.rpmi' "
+                             "not found");
 }
 
 static void test_rpmi_rvserver_ref_platform_info(void)
@@ -981,18 +928,6 @@ static void test_rpmi_rvserver_ref_migration_blocked(void)
     g_assert_nonnull(strstr(desc, "riscv-rpmi"));
 
     qobject_unref(error);
-    qtest_quit(qts);
-}
-
-static void test_rpmi_rvserver_ref_migration_command_accepted(void)
-{
-    QTestState *qts;
-
-    qts = rpmi_qtest_init(&rvserver_ref_legacy_machine, " -S");
-    /* This is a policy smoke test; no migration destination is restored. */
-    qtest_qmp_assert_success(qts,
-        "{ 'execute': 'migrate',"
-        "  'arguments': { 'uri': 'exec:cat > /dev/null' } }");
     qtest_quit(qts);
 }
 
@@ -2381,16 +2316,12 @@ int main(int argc, char **argv)
     }
 
     if (qtest_has_machine("riscv-server-ref")) {
-        qtest_add_func("/riscv/rpmi/rvserver-ref/machine/realize-off",
-                       test_rpmi_rvserver_ref_machine_realize_off);
-        qtest_add_func("/riscv/rpmi/rvserver-ref/machine/realize-default",
-                       test_rpmi_rvserver_ref_machine_realize_default);
+        qtest_add_func("/riscv/rpmi/rvserver-ref/machine/realize",
+                       test_rpmi_rvserver_ref_machine_realize);
+        qtest_add_func("/riscv/rpmi/rvserver-ref/machine/rejects-rpmi-option",
+                       test_rpmi_rvserver_ref_rejects_rpmi_option);
         qtest_add_func("/riscv/rpmi/rvserver-ref/fdt/service-nodes",
                        test_rpmi_rvserver_ref_fdt_service_nodes);
-        qtest_add_func("/riscv/rpmi/rvserver-ref/fdt/legacy-nodes",
-                       test_rpmi_rvserver_ref_fdt_legacy_nodes);
-        qtest_add_func("/riscv/rpmi/rvserver-ref/fdt/default-nodes",
-                       test_rpmi_rvserver_ref_fdt_default_nodes);
         qtest_add_func("/riscv/rpmi/rvserver-ref/rpmi/platform-info",
                        test_rpmi_rvserver_ref_platform_info);
         qtest_add_func("/riscv/rpmi/rvserver-ref/base/probe-service-groups",
@@ -2406,8 +2337,6 @@ int main(int argc, char **argv)
                        test_rpmi_rvserver_ref_hsm_hart_list);
         qtest_add_func("/riscv/rpmi/rvserver-ref/migration/blocked",
                        test_rpmi_rvserver_ref_migration_blocked);
-        qtest_add_func("/riscv/rpmi/rvserver-ref/migration/command-accepted",
-                       test_rpmi_rvserver_ref_migration_command_accepted);
     }
 
     return g_test_run();

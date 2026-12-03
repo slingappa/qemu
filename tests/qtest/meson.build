@@ -509,6 +509,10 @@ foreach dir : target_dirs
   endif
 
   qtest_env.set('PYTHON', python.full_path())
+  if target_base == 'riscv64' and librpmi.found()
+    qtest_env.prepend('LD_LIBRARY_PATH',
+                      librpmi.get_variable(pkgconfig: 'libdir'))
+  endif
 
   foreach test : target_qtests
     # Executables are shared across targets, declare them only the first time we
