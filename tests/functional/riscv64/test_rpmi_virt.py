@@ -42,6 +42,7 @@ class RiscvVirtRpmiGuestTest(QemuSystemTest):
         'https://storage.tuxboot.com/buildroot/20241119/riscv64/rootfs.ext4.zst',
         'aa4736a9872651dfc0d95e709465eedf1134fd19d42b8cb305bfd776f9801004')
     PROMPT = 'root@tuxtest:~#'
+    RPMI_SHMEM_BASE = '10200000'
 
     def _require_path(self, env_name, required=True):
         value = os.getenv(env_name)
@@ -114,8 +115,12 @@ class RiscvVirtRpmiGuestTest(QemuSystemTest):
             'Platform Reboot Device      : rpmi-system-reset',
             'Platform Shutdown Device    : rpmi-system-reset',
             'Platform Suspend Device     : rpmi-system-suspend',
+            'Platform CPPC Device        : rpmi-cppc',
             'Standard SBI Extensions',
             'susp',
+            'mpxy',
+            'riscv-sbi-mpxy-mbox sbi-mpxy-mbox: mailbox registered',
+            'rpmi-sysmsi rpmi-system-msi: 4 system MSIs registered',
             'tuxtest login:',
         ]
         for pattern in patterns:
@@ -158,13 +163,15 @@ class RiscvVirtRpmiGuestTest(QemuSystemTest):
             'RPMI_LINUX_HSM_START_PASS', 'RPMI_LINUX_HSM_START_FAIL')
 
     def _validate_fdt_service_layout(self):
+        mailbox = f'mailbox@{self.RPMI_SHMEM_BASE}'
+
         self._run_marker_command(
             'base=/sys/firmware/devicetree/base/soc; '
             'if [ -d "$base/sysreset" ] && '
             '[ -d "$base/hsm" ] && [ -d "$base/suspend" ] && '
-            '[ ! -d "$base/mailbox@10200000/sysreset" ] && '
-            '[ ! -d "$base/mailbox@10200000/hsm" ] && '
-            '[ ! -d "$base/mailbox@10200000/suspend" ]; then '
+            f'[ ! -d "$base/{mailbox}/sysreset" ] && '
+            f'[ ! -d "$base/{mailbox}/hsm" ] && '
+            f'[ ! -d "$base/{mailbox}/suspend" ]; then '
             f'{self._marker("RPMI_FDT_SERVICE_SIBLINGS_PASS")}; '
             f'else {self._marker("RPMI_FDT_SERVICE_SIBLINGS_FAIL")}; fi',
             'RPMI_FDT_SERVICE_SIBLINGS_PASS',
@@ -231,6 +238,66 @@ class RiscvVirtRpmiGuestTest(QemuSystemTest):
             'marker=RPMI_LINUX_WAKEUP; echo ${marker}_PASS',
             'RPMI_LINUX_WAKEUP_PASS')
 
+    def _validate_sysmsi_powerdown_irq(self):
+        self._run_marker_command(
+            'echo RPMI_LINUX_SYSMSI_BEGIN; '
+            'if before=$(awk \'/Poweroff Request/ { found = 1; '
+            'for (i = 2; i <= 5; i++) total += $i; } '
+            'END { if (!found) exit 1; print total }\' /proc/interrupts); then '
+            'echo "$before" > '
+            '/tmp/rpmi-sysmsi-before; '
+            f'{self._marker("RPMI_LINUX_SYSMSI_BEFORE_PASS")}; '
+            f'else {self._marker("RPMI_LINUX_SYSMSI_BEFORE_FAIL")}; fi',
+            'RPMI_LINUX_SYSMSI_BEFORE_PASS',
+            'RPMI_LINUX_SYSMSI_BEFORE_FAIL')
+        self.vm.qmp('system_powerdown')
+        self._run_marker_command(
+            'before=$(cat /tmp/rpmi-sysmsi-before); '
+            'deadline=$(( $(date +%s) + 10 )); '
+            'while :; do '
+            'after=$(awk \'/Poweroff Request/ { found = 1; '
+            'for (i = 2; i <= 5; i++) total += $i; } '
+            'END { if (!found) exit 1; print total }\' /proc/interrupts) || '
+            'after=0; '
+            'if [ "$after" -gt "$before" ]; then '
+            f'{self._marker("RPMI_LINUX_SYSMSI_AFTER_PASS")}; break; fi; '
+            'if [ "$(date +%s)" -ge "$deadline" ]; then '
+            f'{self._marker("RPMI_LINUX_SYSMSI_AFTER_FAIL")}; break; fi; '
+            'sleep 1; '
+            'done',
+            'RPMI_LINUX_SYSMSI_AFTER_PASS',
+            'RPMI_LINUX_SYSMSI_AFTER_FAIL')
+
+    def _validate_cppc_dt(self):
+        self._run_marker_command(
+            'echo RPMI_LINUX_CPPC_BEGIN; '
+            'dt=/sys/firmware/devicetree/base/soc/cppc/compatible; '
+            "if [ -r \"$dt\" ] && tr '\\0' '\\n' < \"$dt\" | "
+            "grep -Fxq 'riscv,rpmi-cppc'; then "
+            f'{self._marker("RPMI_LINUX_CPPC_PASS")}; '
+            f'else {self._marker("RPMI_LINUX_CPPC_FAIL")}; fi',
+            'RPMI_LINUX_CPPC_PASS', 'RPMI_LINUX_CPPC_FAIL')
+
+    def _validate_clock_dt(self):
+        self._run_marker_command(
+            'echo RPMI_LINUX_CLOCK_BEGIN; '
+            'dt=/sys/firmware/devicetree/base/rpmi-clk/compatible; '
+            "if [ -r \"$dt\" ] && tr '\\0' '\\n' < \"$dt\" | "
+            "grep -Fxq 'riscv,rpmi-clock'; then "
+            f'{self._marker("RPMI_LINUX_CLOCK_PASS")}; '
+            f'else {self._marker("RPMI_LINUX_CLOCK_FAIL")}; fi',
+            'RPMI_LINUX_CLOCK_PASS', 'RPMI_LINUX_CLOCK_FAIL')
+
+    def _validate_logging_dt(self):
+        self._run_marker_command(
+            'echo RPMI_LINUX_LOGGING_BEGIN; '
+            'dt=/sys/firmware/devicetree/base/soc/logging/compatible; '
+            "if [ -r \"$dt\" ] && tr '\\0' '\\n' < \"$dt\" | "
+            "grep -Fxq 'riscv,rpmi-logging'; then "
+            f'{self._marker("RPMI_LINUX_LOGGING_PASS")}; '
+            f'else {self._marker("RPMI_LINUX_LOGGING_FAIL")}; fi',
+            'RPMI_LINUX_LOGGING_PASS', 'RPMI_LINUX_LOGGING_FAIL')
+
     def _validate_reset_poweroff(self):
         exec_command(self, 'echo RPMI_LINUX_RESET_POWEROFF_BEGIN; poweroff -f')
         wait_for_console_pattern(self, 'RPMI_LINUX_RESET_POWEROFF_BEGIN')
@@ -248,6 +315,10 @@ class RiscvVirtRpmiGuestTest(QemuSystemTest):
         self._expect_rpmi_firmware_and_linux()
         self._validate_fdt_service_layout()
         self._validate_hsm_boot_start('0-3')
+        self._validate_sysmsi_powerdown_irq()
+        self._validate_cppc_dt()
+        self._validate_clock_dt()
+        self._validate_logging_dt()
 
     def test_linux_guest_hsm_stop(self):
         self._boot_guest(smp=2)

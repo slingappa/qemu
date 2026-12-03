@@ -70,7 +70,8 @@
 
 #define RVSERVER_PLATFORM_BUS_NUM_IRQS         8
 
-#define RVSERVER_RPMI_A2P_REQ_SIZE (16 * RPMI_QUEUE_SLOT_SIZE)
+#define RVSERVER_RPMI_A2P_REQ_SIZE \
+    ((rvserver_ref_memmap[RVSERVER_RPMI_SHMEM].size - 0x2000) / 4)
 #define RVSERVER_RPMI_P2A_REQ_SIZE 0
 
 #define TYPE_RISCV_SERVER_REF_MACHINE MACHINE_TYPE_NAME("riscv-server-ref")
@@ -100,6 +101,7 @@ enum {
     RVSERVER_RTC,
     RVSERVER_IOMMU_SYS,
     RVSERVER_RPMI_SHMEM,
+    RVSERVER_RPMI_CPPC_FASTCHAN,
     RVSERVER_RPMI_DOORBELL,
     RVSERVER_ACLINT,
     RVSERVER_APLIC_M,
@@ -152,6 +154,7 @@ static const MemMapEntry rvserver_ref_memmap[] = {
     [RVSERVER_RTC] =            {   0x101000,        0x1000 },
     [RVSERVER_IOMMU_SYS] =      {   0x102000,        0x1000 },
     [RVSERVER_RPMI_SHMEM] =     {   0x110000,       0x20000 },
+    [RVSERVER_RPMI_CPPC_FASTCHAN] = { 0x130000,      0x4000 },
     [RVSERVER_RPMI_DOORBELL] =  {   0x140000,        0x1000 },
     [RVSERVER_ACLINT] =         {  0x2000000,       0x10000 },
     [RVSERVER_PCIE_PIO] =       {  0x3000000,       0x10000 },
@@ -294,6 +297,19 @@ static void create_fdt_sockets(RISCVServerRefMachineState *s,
 }
 
 #ifdef CONFIG_LIBRPMI
+#define RVSERVER_RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET 0x2000
+
+static const RiscvRpmiCppcProfile rvserver_ref_rpmi_cppc_profile = {
+    .highest_perf = 32,
+    .nominal_perf = 30,
+    .lowest_nonlinear_perf = 8,
+    .lowest_perf = 8,
+    .reference_perf = 1,
+    .lowest_freq = 800,
+    .nominal_freq = 3000,
+    .transition_latency = 0,
+};
+
 static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
     {
         .node_name = "sysreset",
@@ -309,6 +325,30 @@ static const RiscvRpmiServiceConfig rvserver_ref_rpmi_services[] = {
         .node_name = "suspend",
         .compatible = "riscv,rpmi-system-suspend",
         .service_group = RPMI_SRVGRP_SYSTEM_SUSPEND,
+    },
+    {
+        .node_name = "cppc",
+        .compatible = "riscv,rpmi-cppc",
+        .service_group = RPMI_SRVGRP_CPPC,
+    },
+    {
+        .node_name = "clock",
+        .compatible = "riscv,rpmi-mpxy-clock",
+        .service_group = RPMI_SRVGRP_CLOCK,
+        .has_mpxy_channel = true,
+        .mpxy_channel = RISCV_RPMI_SBI_MPXY_CLOCK_CHANNEL,
+    },
+    {
+        .node_name = "logging",
+        .compatible = "riscv,rpmi-logging",
+        .service_group = RPMI_SRVGRP_LOGGING,
+    },
+    {
+        .node_name = "sysmsi",
+        .compatible = "riscv,rpmi-mpxy-system-msi",
+        .service_group = RPMI_SRVGRP_SYSTEM_MSI,
+        .has_mpxy_channel = true,
+        .mpxy_channel = RISCV_RPMI_SBI_MPXY_SYSMSI_CHANNEL,
     },
 };
 
@@ -341,24 +381,40 @@ static RiscvRpmiConfig rvserver_ref_rpmi_config(
         .machine_ops = &rvserver_ref_rpmi_machine_ops,
         .hart_ids = hart_ids,
         .hart_count = hart_count,
+        .sysmsi_msi_base = s->memmap[RVSERVER_IMSIC_S].base,
+        .sysmsi_msi_size = s->memmap[RVSERVER_IMSIC_S].size,
+        .cppc_fastchan_base = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].base,
+        .cppc_fastchan_size = s->memmap[RVSERVER_RPMI_CPPC_FASTCHAN].size,
+        .cppc_perf_request_offset = 0,
+        .cppc_perf_feedback_offset =
+            RVSERVER_RPMI_CPPC_FASTCHAN_FEEDBACK_OFFSET,
+        .cppc_profile = &rvserver_ref_rpmi_cppc_profile,
         .services = rvserver_ref_rpmi_services,
         .service_count = ARRAY_SIZE(rvserver_ref_rpmi_services),
     };
 }
 
-static void create_fdt_rpmi(RISCVServerRefMachineState *s, uint32_t *phandle)
+static void create_fdt_rpmi(RISCVServerRefMachineState *s, uint32_t *phandle,
+                            uint32_t msi_phandle)
 {
     uint32_t rpmi_mbox_handle;
+    uint32_t mpxy_mbox_handle;
     RiscvRpmiFdtMboxConfig cfg = {
         .shmem_base = s->memmap[RVSERVER_RPMI_SHMEM].base,
         .doorbell_base = s->memmap[RVSERVER_RPMI_DOORBELL].base,
         .a2p_req_size = RVSERVER_RPMI_A2P_REQ_SIZE,
         .p2a_req_size = RVSERVER_RPMI_P2A_REQ_SIZE,
         .doorbell_size = s->memmap[RVSERVER_RPMI_DOORBELL].size,
+        .has_p2a_doorbell_sysmsi = true,
     };
 
     riscv_rpmi_fdt_add_mbox(MACHINE(s)->fdt, &cfg, phandle,
                             &rpmi_mbox_handle);
+    riscv_rpmi_fdt_add_sbi_mpxy_mbox(MACHINE(s)->fdt, phandle, true,
+                                     msi_phandle, &mpxy_mbox_handle);
+    riscv_rpmi_fdt_add_sbi_mpxy_sysmsi(MACHINE(s)->fdt, phandle,
+                                       msi_phandle, mpxy_mbox_handle);
+    riscv_rpmi_fdt_add_sbi_mpxy_clock(MACHINE(s)->fdt, mpxy_mbox_handle);
 
     for (uint32_t i = 0; i < ARRAY_SIZE(rvserver_ref_rpmi_services); i++) {
         riscv_rpmi_fdt_add_service_node(MACHINE(s)->fdt,
@@ -394,7 +450,7 @@ static void finalize_fdt(RISCVServerRefMachineState *s)
 
 #ifdef CONFIG_LIBRPMI
     if (s->have_rpmi) {
-        create_fdt_rpmi(s, &phandle);
+        create_fdt_rpmi(s, &phandle, msi_pcie_phandle);
     }
 #endif
     riscv_create_fdt_syscon(ms->fdt, &phandle,
